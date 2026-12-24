@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+android {
+    namespace 'art.artseen'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'art.artseen'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+        // ML Kit's text recognition is native code, about 11 MB per processor type. Phones from
+        // the last decade are 64-bit ARM; add 'armeabi-v7a' for an old 32-bit phone, or 'x86_64'
+        // to read labels in the emulator.
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    buildTypes {
+        release {
+            // R8 drops unused library code; the WebView bridge is kept by proguard-rules.pro.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    // On-device OCR with the Latin model bundled in the APK (about 4 MB).
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    // ML Kit pulls in kotlin-stdlib-jdk7/jdk8 1.6.21, which duplicate classes in the newer stdlib.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+}

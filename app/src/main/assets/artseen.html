@@ -1,0 +1,3690 @@
+<!doctype html>
+<!--
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Fieldnotes contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>artseen — Personal art archive</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<script src="leaflet/leaflet.js"></script>
+<style>
+:root{color-scheme:light;--paper:#f5f3ed;--ink:#252722;--muted:#63645a;--line:#d9d7cb;--green:#303e2b;--white:#fffcf4;--accent:#dce4cd}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);border-radius:8px;background:transparent;padding:.65rem .95rem;min-height:44px}
+button:hover{background:#eae8df}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid #536a45;outline-offset:3px}
+button:disabled{opacity:.55;cursor:wait}
+.primary{color:var(--white);background:var(--green);border-color:var(--green)}
+.primary:hover{background:#43563a}
+header{border-bottom:1px solid var(--line)}
+.bar{max-width:1320px;margin:auto;padding:16px clamp(16px,5vw,68px);display:flex;align-items:center;gap:26px}
+.brand{font-family:Georgia,serif;font-size:26px;letter-spacing:-.06em;white-space:nowrap;display:flex;align-items:center;gap:10px}
+.mark{display:block;flex:none}
+nav{display:flex;gap:4px;margin-left:auto}
+nav button{border-color:transparent;color:var(--muted)}
+nav button[aria-current="page"]{color:var(--ink);background:#e7e8dc}
+main{max-width:1320px;margin:auto;padding:clamp(28px,5vw,64px) clamp(16px,5vw,68px)}
+h1,h2,h3,p{margin:0}
+h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.04;letter-spacing:-.055em;overflow-wrap:anywhere}
+h1{font-size:clamp(47px,7vw,87px)}
+h2{font-size:39px}
+h3{font:22px Georgia,serif;letter-spacing:-.03em}
+.lead{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:28px}
+.caption,.subtle{color:var(--muted);overflow-wrap:anywhere}
+.lead .caption{margin-top:12px}
+.lead.compact{justify-content:flex-end;margin-bottom:16px}
+.lead.compact:not(:has(button)){display:none}
+.lead-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.hide-intro{min-height:36px;min-width:36px;padding:2px 8px;border-color:transparent;background:transparent;color:var(--muted)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.back{margin-bottom:16px}
+.tools{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:16px 0 20px}
+.tick{display:none;position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;border:2px solid white;background:#25272266;box-shadow:0 1px 4px #0006}
+.selecting .tick{display:block}
+.card.marked .tick{background:var(--green)}
+.card.marked .tick::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:white;font-size:15px;font-weight:bold}
+.card.marked .cover{outline:3px solid var(--green);outline-offset:2px}
+/* Holding a card selects it; Android's own text menu (Copy, Share…) must not appear instead. */
+.work,.group{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#select-bar{position:fixed;left:0;right:0;bottom:0;z-index:2;background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -6px 24px #2222;
+  padding:10px clamp(10px,3vw,24px) calc(10px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#select-bar strong{margin-right:auto;font-size:15px}
+#select-bar button{min-height:38px;padding:4px 12px;font-size:14px}
+body.selecting{padding-bottom:120px}
+body.selecting #notice{bottom:130px}
+.sorting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;flex-shrink:0}
+@media(max-width:730px){.tools{flex-wrap:wrap}.tools input[type=search]{max-width:none}.sorting{width:100%;justify-content:space-between}}
+#sort-direction{min-height:36px;padding:4px 10px;font-size:14px;white-space:nowrap}
+.sorting select{width:auto;min-height:36px;padding:4px 10px;font-size:14px}
+.grid-head{grid-column:1/-1;margin:14px 0 -12px;padding-bottom:6px;border-bottom:1px solid var(--line);font-size:17px}
+.grid-head:first-child{margin-top:0}
+.grid.compact{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:4px}
+.grid.compact .cover{aspect-ratio:1;border-radius:2px}
+.grid.compact .work>:not(.cover){display:none}
+.grid.compact .count{right:4px;bottom:4px;padding:0 6px;font-size:11px}
+.grid.compact .cover>.subtle{padding:6px;font-size:12px;text-align:center}
+.grid.compact .tick{top:5px;left:5px;width:22px;height:22px}
+.grid.compact .grid-head{margin:12px 0 2px}
+.grid.compact .grid-head:first-child{margin-top:0}
+@media(max-width:730px){.grid.compact{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:3px}}
+#layout{min-height:36px;min-width:40px;padding:2px 8px;font-size:18px;line-height:1}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-8px 0 20px}
+.filters button{min-height:36px;padding:4px 12px;border-radius:20px;font-size:14px}
+.filters button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:var(--white)}
+.filters select{width:auto;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px}
+.intake{display:grid;gap:12px;margin-bottom:34px}
+.intake-top{display:grid;gap:10px;margin-bottom:28px}
+details.intake{margin:34px 0 0;border-top:1px solid var(--line);padding-top:16px}
+details.intake > summary{cursor:pointer;list-style-position:inside}
+details.intake > summary h3{display:inline}
+details.intake[open] > summary{margin-bottom:12px}
+.suggestions{display:grid;gap:10px;margin-bottom:24px}
+.suggestion{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--accent);border-radius:8px;padding:12px 14px}
+.suggestion p{flex:1;min-width:200px}
+.intake + h3{margin-bottom:10px}
+.pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.pool button{position:relative;display:block;padding:0;border:3px solid transparent;border-radius:6px;overflow:hidden;aspect-ratio:1;background:#e8e4d7}
+.pool img{display:block;width:100%;height:100%;object-fit:cover}
+.pool [aria-pressed="true"]{border-color:var(--green)}
+.badge{position:absolute;left:4px;top:4px;background:var(--green);color:var(--white);border-radius:20px;padding:1px 8px;font-size:12px}
+.batches{display:grid;gap:12px}
+.batch{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px}
+.batch-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.batch-head strong{font:18px Georgia,serif;margin-right:auto;overflow-wrap:anywhere}
+.batch-head button,.intake .row button{min-height:40px}
+.view-cover{display:block;width:100%;padding:0;border:0;border-radius:4px;overflow:hidden;background:#e8e4d7}
+.view-cover img{display:block;width:100%;max-height:60dvh;object-fit:contain}
+.view-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.split-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.split-photos figure{margin:0;display:grid;gap:3px;min-width:0}
+.split-photos .split-thumb{position:relative;display:block;padding:0;border:0;border-radius:6px;overflow:hidden;aspect-ratio:1;background:#e8e4d7}
+.split-photos img{display:block;width:100%;height:100%;object-fit:cover}
+.split-photos figcaption{font-size:12px;color:var(--muted);line-height:1.25}
+.split-photos .link{font-size:12px}
+.batch-head .subtle{font-size:13px;overflow-wrap:anywhere}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:14px}
+.meta dt{color:var(--muted)}
+.meta dd{margin:0;overflow-wrap:anywhere}
+.meta a{color:inherit}
+.link{border:0;padding:0;min-height:0;background:none;text-decoration:underline;text-align:left}
+input,textarea,select{width:100%;border:1px solid var(--line);background:#faf9f3;border-radius:7px;padding:.65rem .75rem;min-height:44px}
+input[type=search]{max-width:420px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 20px}
+.card{min-width:0}
+.work{display:block;width:100%;text-align:left;padding:0;border:0;border-radius:0}
+.work:hover{background:transparent}
+.work:hover .cover{filter:brightness(.93)}
+.cover{position:relative;display:grid;place-items:center;overflow:hidden;background:#e8e4d7;aspect-ratio:1.28;border-radius:4px;transition:filter .15s}
+.cover img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.count{position:absolute;right:9px;bottom:9px;background:#252722dd;color:white;border-radius:20px;padding:2px 9px;font-size:12px}
+.work strong,.group strong{display:block;font:22px Georgia,serif;margin-top:10px;overflow-wrap:anywhere}
+.work .subtle{display:block;margin-top:3px;font-size:13px}
+.group-card{position:relative}
+.group{display:block;width:100%;height:100%;text-align:left;background:#e9eadf;padding:0;overflow:hidden}
+.group .cover{border-radius:0}
+.group-text{display:block;padding:14px 18px 18px}
+.group strong{margin:0 0 8px}
+.cover-options [aria-pressed="true"]::after{content:"Cover";position:absolute;left:4px;top:4px;background:var(--green);color:var(--white);border-radius:20px;padding:1px 8px;font-size:12px}
+.grid.group-rows{grid-template-columns:1fr;gap:6px}
+.group-rows .group{display:grid;grid-template-columns:64px 1fr;align-items:center}
+.group-rows .group .cover{width:64px;aspect-ratio:1}
+.group-rows .group-text{padding:6px 76px 6px 12px;min-width:0}
+.group-rows .group strong{font-size:18px;margin:0 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.group-rows .group .subtle{font-size:13px}
+.group-rows .group-edit{top:50%;transform:translateY(-50%);right:8px}
+#group-layout{min-height:36px;min-width:40px;padding:2px 8px;font-size:18px;line-height:1}
+/* With the big heading hidden, nothing above needs separating from the search row. */
+.lead.compact ~ .tools{border-top:0;padding-top:0}
+.group-edit{position:absolute;top:10px;right:10px;padding:4px 12px;min-height:38px;font-size:13px;background:var(--paper)}
+.confirm{border:1px solid #c9a49d;background:#f8ece7;border-radius:8px;padding:12px;display:grid;gap:10px}
+.empty{padding:42px 18px;border:1px dashed var(--line);text-align:center;color:var(--muted)}
+footer{max-width:1320px;padding:0 clamp(16px,5vw,68px) 25px;margin:auto;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+footer button{min-height:38px;padding:4px 12px;font-size:13px}
+#progress-bar{width:100%;height:10px;accent-color:var(--green)}
+dialog{background:var(--paper);color:var(--ink);width:min(650px,calc(100% - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:13px;padding:0;box-shadow:0 16px 80px #2225}
+dialog::backdrop{background:#24251fcc}
+form{margin:0}
+.dialog-head,.dialog-body,.dialog-foot{padding:20px clamp(14px,4vw,27px)}
+.dialog-head,.dialog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dialog-head{border-bottom:1px solid var(--line)}
+.dialog-foot{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);flex-wrap:wrap}
+.dialog-body{display:grid;gap:16px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:grid;gap:4px;font-size:13px;min-width:0}
+textarea{resize:vertical}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px}
+.photos figure{margin:0;min-width:0}
+.photos img{display:block;aspect-ratio:1;width:100%;object-fit:contain;background:#e8e4d7;border-radius:4px}
+.photos .label img{outline:2px dashed #8b8c7c;outline-offset:-2px}
+.photos .photo-preview{display:block;width:100%;border:0;padding:0}
+#photo-dialog{width:min(1100px,calc(100% - 12px))}
+.zoom-frame{overflow:hidden;background:#e8e4d7;touch-action:none}
+#full-photo{display:block;width:100%;height:min(78dvh,900px);object-fit:contain;transform-origin:center;
+  touch-action:none;user-select:none;-webkit-user-drag:none;cursor:zoom-in}
+#full-photo.zoomed{cursor:grab}
+.zoom-hint{padding:8px 16px;font-size:13px}
+.stepper{display:flex;align-items:center;gap:4px}
+.stepper button{min-width:44px;padding:4px 10px;font-size:18px}
+.stepper span{font-size:13px;color:var(--muted);white-space:nowrap}
+.swipe-in-left{animation:swipe-left .18s ease-out}
+.swipe-in-right{animation:swipe-right .18s ease-out}
+@keyframes swipe-left{from{transform:translateX(40px);opacity:.3}}
+@keyframes swipe-right{from{transform:translateX(-40px);opacity:.3}}
+.photos figcaption{font-size:12px;margin:3px 0}
+.photos button{font-size:12px;padding:4px 6px}
+#place{gap:4px 10px}
+#place a{color:inherit}
+#place button{font-size:13px;padding:4px 10px;min-height:36px}
+fieldset{margin:0;border:1px solid var(--line);border-radius:7px}
+.check{display:flex;align-items:center;gap:8px;min-height:38px;overflow-wrap:anywhere}
+.check input{width:17px;min-height:0}
+.artist-row{display:flex;align-items:end;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:-8px}
+.chips button{min-height:36px;padding:4px 12px;border-radius:20px;background:var(--accent);border-color:transparent;font-size:14px}
+#draft-pool summary{cursor:pointer;color:var(--muted);padding:6px 0}
+#draft-pool .pool{margin-top:8px}
+.artist-row label:first-child{flex:1}
+.artist-row .check{font-size:14px;min-height:44px}
+.work .artist{display:block;margin-top:2px;font-size:14px}
+.view-artist{font:20px Georgia,serif;margin-top:-6px}
+.error{color:#922e24}
+#notice{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--green);color:white;padding:10px 16px;border-radius:8px;z-index:3;max-width:calc(100% - 24px);width:max-content;margin:0}
+.map{height:max(320px,calc(100dvh - 300px));border-radius:8px;border:1px solid var(--line);background:#e8e4d7;z-index:0}
+.pick-wrap{position:relative}
+.pick-search{display:flex;gap:8px;padding:12px clamp(14px,4vw,27px)}
+.pick-search input{flex:1;max-width:none}
+.pick-results{display:grid;gap:4px;padding:0 clamp(14px,4vw,27px) 12px;max-height:38dvh;overflow:auto}
+.pick-results button{display:grid;text-align:left;gap:1px;padding:8px 12px}
+.pick-results .subtle{font-size:12px}
+.pick-map{height:min(60dvh,480px);background:#e8e4d7}
+.pick-pin{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-26px 0 0 -13px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--green);border:3px solid var(--white);box-shadow:0 2px 8px #0006;z-index:500;pointer-events:none}
+.pin{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:3px solid var(--white);box-shadow:0 2px 8px #0005;overflow:hidden;font:600 14px system-ui,sans-serif;color:var(--white)}
+.pin img{width:100%;height:100%;object-fit:cover}
+.pin-art{background:#e8e4d7}
+.pin-visit{background:var(--green);border-radius:10px}
+.pin-group{background:#6c5a3d}
+.pin-here{width:18px;height:18px;background:#2d6cdf;border-width:3px}
+.leaflet-popup-content{font:14px/1.4 system-ui,sans-serif;margin:12px 14px;display:grid;gap:6px}
+.leaflet-popup-content strong{font:18px Georgia,serif}
+.leaflet-popup-content button{min-height:38px;padding:4px 12px}
+.leaflet-container a{color:inherit}
+dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radius:13px 13px 0 0}
+@media(min-width:731px){dialog.sheet{margin:auto;border-radius:13px}}
+.sheet-options{display:grid;gap:8px;padding:16px clamp(14px,4vw,27px) 22px}
+.sheet-options button{display:grid;text-align:left;gap:1px;padding:10px 14px}
+.sheet-options .subtle{font-size:12px}
+#picker-options{max-height:65dvh;overflow:auto}
+.visit-choice{display:grid!important;grid-template-columns:52px 1fr;gap:4px 12px;align-items:center}
+.visit-choice img,.visit-choice .no-cover{grid-row:span 2;width:52px;height:52px;object-fit:cover;border-radius:6px;background:#e8e4d7}
+.visit-choice em{font-style:normal;font-size:12px;background:var(--accent);border-radius:20px;padding:0 8px;margin-left:6px}
+[hidden]{display:none!important}
+@media(max-width:730px){.bar{flex-wrap:wrap;justify-content:space-between;gap:10px}.bar .primary{order:1}nav{order:2;width:100%;margin:0;justify-content:space-between}nav button{flex:1;padding-inline:5px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 10px}.work strong{font-size:19px}.lead{align-items:start;flex-wrap:wrap}.tools{align-items:stretch}.count{bottom:5px;right:5px}}
+@media(max-width:375px){.fields{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<div class="brand">
+  <svg class="mark" viewBox="0 0 72 72" width="30" height="30" aria-hidden="true" focusable="false">
+    <circle cx="36" cy="36" r="36" fill="#162f27"/>
+    <path fill="#efdfaa" fill-rule="evenodd" d="M32 35 Q21 28 13 24 Q10 22 11 19 Q13 17 17 19 L34 31 Q29 18 30 11 Q30 8 33 9 Q36 10 36 16 L38 29 Q45 17 52 13 Q56 11 56 15 Q55 18 52 21 L43 33 Q53 29 61 29 Q66 28 65 32 Q64 35 59 36 L45 39 Q55 43 59 48 Q62 52 59 54 Q56 54 52 51 L43 45 Q46 57 44 62 Q43 65 40 62 L37 46 Q30 56 26 60 Q22 63 21 60 Q21 57 24 52 L31 43 Q20 47 13 46 Q9 46 10 42 Q12 39 17 39Z M19 22 Q28 26 35 34 Q25 28 19 22Z M33 16 Q37 25 37 34 Q34 29 33 16Z M50 20 Q47 28 40 35 Q43 27 50 20Z M56 33 Q48 37 41 38 Q48 34 56 33Z M53 48 Q46 46 41 41 Q47 42 53 48Z M42 56 Q39 51 39 44 Q43 50 42 56Z M27 55 Q29 47 35 42 Q32 51 27 55Z M16 43 Q22 39 33 39 Q25 43 16 43Z"/>
+    <path fill="#d6a64d" d="M35 37 Q39 34 42 38 Q40 43 36 42 Q32 41 35 37Z"/>
+  </svg>
+  artseen
+</div>
+<nav aria-label="Archive sections">
+<button data-view="session" aria-current="page">Visits</button>
+<button data-view="map">Map</button>
+<button data-view="archive">Archive</button>
+<button data-view="collection">Collections</button>
+</nav>
+<button id="capture" class="primary">＋ Add artwork</button>
+</div></header>
+<main id="main" aria-busy="true">
+<p class="caption">Opening archive…</p>
+</main>
+<footer><span id="storage-note">Stored only on this device.</span>
+<button id="export">Export archive</button><button id="restore">Restore from backup</button>
+<button id="samples" hidden>Remove sample artworks</button><button id="show-intro" hidden>Show headings</button></footer>
+<input id="restore-file" type="file" accept=".zip,application/zip" hidden>
+<dialog id="progress-dialog" aria-labelledby="progress-text">
+<div class="dialog-body"><p id="progress-text"></p><progress id="progress-bar" max="1" value="0"></progress></div>
+<div class="dialog-foot"><span></span><button type="button" id="progress-cancel">Cancel</button></div>
+</dialog>
+<p id="notice" role="status" hidden></p>
+<div id="select-bar" role="toolbar" aria-label="Selected artworks" hidden>
+<strong id="select-count" aria-live="polite"></strong>
+<button type="button" data-bulk="all">Select all</button>
+<button type="button" data-bulk="visit">Visit…</button>
+<button type="button" data-bulk="collection">Collection…</button>
+<button type="button" data-bulk="artist">Artist…</button>
+<button type="button" data-bulk="share" data-native hidden>Share</button>
+<button type="button" data-bulk="delete">Delete</button>
+<button type="button" data-bulk="done" class="primary">Done</button>
+</div>
+<dialog id="name-dialog" class="sheet" aria-labelledby="name-heading">
+<form id="name-form">
+<div class="dialog-head"><h2 id="name-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-body"><label><span id="name-label"></span><input name="name" maxlength="160" autocomplete="off"></label>
+<div class="chips" id="name-chips" hidden></div></div>
+<div class="dialog-foot"><button type="button" id="name-unknown" hidden>Unknown artist</button><span></span><button type="submit" class="primary" id="name-ok"></button></div>
+</form>
+</dialog>
+<input id="camera-files" type="file" accept="image/*" capture="environment" hidden>
+<input id="import-files" type="file" accept="image/*" multiple hidden>
+<dialog id="add-menu" class="sheet" aria-labelledby="add-heading">
+<div class="dialog-head"><h2 id="add-heading">Add artwork</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="sheet-options" id="add-options">
+<button type="button" class="primary" data-add-from="camera">Take photo</button>
+<button type="button" data-add-from="import"><span>Choose photos</span><span class="subtle">Keeps where each photo was taken</span></button>
+<button type="button" data-add-from="apps" data-apps hidden><span>From another app…</span><span class="subtle">Google Photos, your gallery app or Files</span></button>
+<button type="button" data-add-from="none">Without a photo</button>
+</div>
+</dialog>
+<dialog id="split-dialog" aria-labelledby="split-heading">
+<div class="dialog-head"><h2 id="split-heading">Split into separate artworks</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-body">
+<p class="subtle">Each box becomes one artwork. Tap a photo to start a new artwork from it, or tap the first photo of a box to join it to the box above. Mark label photos so their text names the artwork.</p>
+<div class="batches" id="split-rows"></div>
+<p id="split-visit"></p>
+</div>
+<div class="dialog-foot"><span class="subtle" id="split-note"></span><button type="button" class="primary" id="split-ok">Split</button></div>
+</dialog>
+<dialog id="share-menu" class="sheet" aria-labelledby="share-heading">
+<div class="dialog-head"><h2 id="share-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="sheet-options" id="share-options">
+<button type="button" class="primary" data-share-to="new"><span>New artwork</span><span class="subtle">Open the photos in a new artwork; you can split it into several later</span></button>
+<button type="button" data-share-to="visit"><span>Into a gallery visit…</span><span class="subtle">Add them to a visit’s photos to sort</span></button>
+</div>
+</dialog>
+<dialog id="export-menu" class="sheet" aria-labelledby="export-heading">
+<div class="dialog-head"><h2 id="export-heading">Export archive</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="sheet-options" id="export-options">
+<p class="subtle" id="export-size"></p>
+<button type="button" class="primary" data-export-to="share"><span>Share to an app…</span><span class="subtle">Send the backup to Google Drive, Nextcloud, email and so on</span></button>
+<button type="button" data-export-to="file"><span>Save as a file…</span><span class="subtle">Choose a folder, such as Downloads or a Drive folder</span></button>
+</div>
+</dialog>
+<dialog id="visit-picker" class="sheet" aria-labelledby="picker-heading">
+<div class="dialog-head"><h2 id="picker-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="sheet-options" id="picker-options"></div>
+</dialog>
+<dialog id="art-dialog" aria-labelledby="art-heading">
+<form id="art-form">
+<div class="dialog-head"><h2 id="art-heading">Add artwork</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-body">
+<div class="row">
+<button type="button" id="camera">Take photo</button>
+<button type="button" id="import">Choose photos</button>
+<button type="button" id="import-apps" data-apps hidden>From another app…</button>
+</div>
+<div class="photos" id="photos"></div>
+<button type="button" id="to-visit" hidden>Several artworks in these photos? Split them…</button>
+<div class="artist-row"><label>Artist<input name="artist" maxlength="160" autocomplete="off"></label>
+<label class="check"><input type="checkbox" name="artistUnknown"> Unknown</label></div>
+<div class="chips" id="artist-chips" hidden></div>
+<label>Title<input name="title" placeholder="Untitled" maxlength="160"></label>
+<label>Description<textarea name="description" rows="8" placeholder="Artist, year, medium, wall text, your notes…"></textarea></label>
+<div class="row"><button type="button" id="ocr">Read label text</button><span class="subtle" id="ocr-status" aria-live="polite"></span></div>
+<label>Place<input name="placeName" maxlength="160" autocomplete="off" placeholder="e.g. Kunsthalle, or a street"></label>
+<div class="chips" id="place-chips" hidden></div>
+<div class="row subtle" id="place" aria-live="polite"></div>
+<label id="session-field" hidden>Gallery visit<select name="session"></select></label>
+<fieldset id="collection-field" hidden><legend>Collections</legend><div id="collection-options"></div></fieldset>
+<details id="draft-pool" hidden><summary id="draft-pool-title"></summary><p class="subtle">Tap a photo to add it to this artwork.</p><div class="pool" id="draft-pool-photos"></div></details>
+<p class="error" id="art-error" role="alert" hidden></p>
+</div>
+<div class="dialog-foot"><button type="button" id="delete-art" hidden>Delete artwork</button><button type="submit" class="primary">Save artwork</button></div>
+</form>
+</dialog>
+<dialog id="group-dialog" aria-labelledby="group-heading">
+<form id="group-form">
+<div class="dialog-head"><h2 id="group-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-body">
+<label>Name<input name="name" required maxlength="160"></label>
+<div id="session-details" class="fields">
+<label>Place<input name="venue" maxlength="160" autocomplete="off" placeholder="e.g. Kunsthalle"></label>
+<label>Date<input name="date" type="date"></label>
+</div>
+<div class="chips" id="venue-chips" hidden></div>
+<div class="row subtle" id="group-place" aria-live="polite"></div>
+<details id="art-places" hidden><summary id="art-places-title"></summary>
+<p class="subtle">When you save, ticked artworks drop their own location and use this visit’s place. Untick the ones that really were somewhere else.</p>
+<div id="art-places-list"></div></details>
+<div id="cover-field" hidden><p class="subtle">Cover · tap a photo</p><div class="pool cover-options" id="cover-options"></div></div>
+<div class="confirm" id="delete-panel" hidden><p id="delete-question"></p><div class="row" id="delete-choices"></div></div>
+<p class="error" id="group-error" role="alert" hidden></p>
+</div>
+<div class="dialog-foot"><div class="row"><button type="button" id="delete-group" hidden>Delete</button>
+<button type="button" id="merge-group" hidden>Merge into another visit…</button></div><button type="submit" class="primary">Save</button></div>
+</form>
+</dialog>
+<dialog id="view-dialog" aria-labelledby="view-heading">
+<div class="dialog-head"><h2 id="view-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-body" id="view-body"></div>
+<div class="dialog-foot"><div class="stepper" id="view-stepper" hidden><button type="button" data-step="-1" aria-label="Previous artwork">‹</button>
+<span id="view-position"></span><button type="button" data-step="1" aria-label="Next artwork">›</button></div>
+<button type="button" id="visit-cover" hidden>Use as visit cover</button><button type="button" class="primary" id="edit-art">Edit</button></div>
+</dialog>
+<dialog id="map-dialog" aria-labelledby="map-heading">
+<div class="dialog-head"><h2 id="map-heading">Set on map</h2><button type="button" class="close" aria-label="Close map">✕</button></div>
+<form class="pick-search" id="pick-search" role="search">
+<input type="search" name="q" aria-label="Search for a place" placeholder="Search, e.g. Kunsthalle, Prague" enterkeyhint="search">
+<button type="submit">Search</button></form>
+<div class="pick-results" id="pick-results" aria-live="polite" hidden></div>
+<div class="pick-wrap"><div id="pick-map" class="pick-map"></div><span class="pick-pin" aria-hidden="true"></span></div>
+<div class="dialog-foot"><span class="subtle">Move the map so the pin marks the spot.</span><button type="button" class="primary" id="pick-ok">Use this position</button></div>
+</dialog>
+<dialog id="photo-dialog" aria-label="Artwork photo">
+<div class="dialog-head"><div class="stepper" id="photo-stepper"><button type="button" data-photo-step="-1" aria-label="Previous photo">‹</button>
+<span id="photo-position"></span><button type="button" data-photo-step="1" aria-label="Next photo">›</button></div><div class="row"><button type="button" id="photo-share" data-native hidden>Share</button><button type="button" id="photo-search" data-native hidden>Search the web</button><button type="button" class="close" aria-label="Close photo">✕</button></div></div>
+<div class="zoom-frame" id="zoom-frame"><img id="full-photo" alt="" draggable="false"></div>
+<p class="subtle zoom-hint">Pinch or double-tap to zoom, drag to look around, swipe for the next photo.</p>
+</dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const artForm = byId('art-form');
+const groupForm = byId('group-form');
+const artDialog = byId('art-dialog');
+const groupDialog = byId('group-dialog');
+const addMenu = byId('add-menu');
+const visitPicker = byId('visit-picker');
+const splitDialog = byId('split-dialog');
+const shareMenu = byId('share-menu');
+const field = (form, name) => form.elements.namedItem(name);
+const id = () => globalThis.crypto?.randomUUID?.() || `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const textKey = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const count = (n, singular, plural = singular + 's') => `${n} ${n === 1 ? singular : plural}`;
+const groupName = type => type === 'session' ? 'gallery visit' : 'collection';
+const byTime = (a, b) => (a.taken || a.added) - (b.taken || b.added);
+const shortDate = time => new Date(time).toLocaleDateString(undefined, {day:'numeric',month:'short',year:'numeric'});
+const geoLink = place => `geo:${place.lat},${place.lon}?q=${place.lat},${place.lon}`;
+const hasPlace = place => Number.isFinite(place?.lat) && Number.isFinite(place?.lon);
+const coords = place => `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}`;
+const placeSources = {photo:'from the photo',device:'where you added it',named:'saved place',manual:'set on map'};
+const NEARBY_M = 250;
+// An artwork in a visit keeps its own map position only if it is further than this from the visit's.
+const SAME_PLACE_M = 300;
+function ownSpot(spot, sessionId) {
+  const visit = groups.find(group => group.id === sessionId && group.type === 'session');
+  return hasPlace(spot) && hasPlace(visit?.place) && distance(spot, visit.place) <= SAME_PLACE_M ? undefined : spot;
+}
+const formatDistance = metres => metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`;
+function distance(a, b) {
+  const rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(h));
+}
+// Place names you have used before (visit places and artwork places), with a map position where known.
+function knownPlaces() {
+  const named = new Map();
+  const add = (name, spot) => {
+    const key = textKey(name).trim();
+    if (!key) return;
+    const had = named.get(key);
+    if (!had || (!hasPlace(had) && hasPlace(spot))) named.set(key, hasPlace(spot) ? {name,lat:spot.lat,lon:spot.lon} : {name});
+  };
+  groups.forEach(group => group.type === 'session' && add(group.venue, group.place));
+  works.forEach(work => add(work.place?.name, work.place));
+  return [...named.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+const knownPlace = name => knownPlaces().find(place => textKey(place.name).trim() === textKey(name).trim());
+function nearestPlace(spot) {
+  let best;
+  for (const place of knownPlaces()) {
+    if (!hasPlace(place)) continue;
+    const metres = distance(spot, place);
+    if (metres <= NEARBY_M && (!best || metres < best.metres)) best = {...place,metres};
+  }
+  return best;
+}
+// Up to five earlier names matching what you type, as buttons under the field. Nothing shows
+// until you type, so a long list never gets in the way of entering a new name.
+const MAX_CHIPS = 5;
+function suggestAsYouType(input, box, names) {
+  const show = () => {
+    const typed = textKey(input.value).trim();
+    if (!typed || input.disabled) {
+      box.hidden = true;
+      return;
+    }
+    const scored = [];
+    for (const name of names()) {
+      const key = textKey(name);
+      if (key === typed) continue;
+      const rank = key.startsWith(typed) ? 0 : key.split(/[\s,.-]+/).some(word => word.startsWith(typed)) ? 1
+        : key.includes(typed) ? 2 : -1;
+      if (rank >= 0) scored.push({name,rank});
+    }
+    scored.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+    const chosen = scored.slice(0, MAX_CHIPS);
+    box.innerHTML = chosen.map(({name}) => `<button type="button" data-chip="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join('');
+    box.hidden = !chosen.length;
+  };
+  input.addEventListener('input', show);
+  input.addEventListener('focus', show);
+  input.addEventListener('blur', () => setTimeout(() => {box.hidden = true;}, 200));
+  // Keep the keyboard open while a suggestion is tapped.
+  box.addEventListener('pointerdown', event => event.preventDefault());
+  box.addEventListener('click', event => {
+    const name = event.target.closest('[data-chip]')?.dataset.chip;
+    if (!name) return;
+    input.value = name;
+    box.hidden = true;
+    input.dispatchEvent(new Event('change'));
+  });
+}
+const placeNames = () => knownPlaces().map(place => place.name);
+function fillPlaceList() {
+  for (const box of ['artist-chips','place-chips','venue-chips']) byId(box).hidden = true;
+}
+// Suggests a place name you have used near this position, if the name field is still empty.
+function suggestName(input, spot) {
+  if (input.value.trim() || !hasPlace(spot)) return;
+  const near = nearestPlace(spot);
+  if (near) input.value = near.name;
+}
+// Typing a known place name gives a draft without a map position that place's position.
+function adoptNamed(draft, input, render) {
+  if (hasPlace(draft.place) || draft.locating) return;
+  const known = knownPlace(input.value);
+  if (hasPlace(known)) {
+    draft.place = {lat:known.lat,lon:known.lon,source:'named'};
+    render();
+  }
+}
+// One line of place controls, shared by the artwork and visit forms.
+function placeLine(draft, inherited = '') {
+  const place = draft.place;
+  const text = draft.locating ? 'Finding your location…'
+    : hasPlace(place) ? `📍 <a href="${geoLink(place)}">${coords(place)}</a> · ${placeSources[place.source] || ''}`
+    : inherited || 'No map position';
+  return `<span>${text}</span>
+    ${draft.locating ? '' : '<button type="button" data-place="here">Use current location</button>'}
+    ${globalThis.L ? '<button type="button" data-place="map">Set on map</button>' : ''}
+    ${hasPlace(place) ? '<button type="button" data-place="clear">Remove</button>' : ''}`;
+}
+async function useHere(draft, asked, isCurrent, render, nameInput) {
+  if (draft.locating) return;
+  draft.locating = true;
+  render();
+  const here = await locateDevice();
+  draft.locating = false;
+  if (!isCurrent()) return;
+  if (here && (asked || draft.place === undefined)) {
+    draft.place = {...here,source:'device'};
+    suggestName(nameInput, draft.place);
+  } else if (!here && asked) status('Could not find your location. Check that location is on.');
+  render();
+}
+const strip = place => hasPlace(place)
+  ? {lat:place.lat,lon:place.lon,source:place.source,...(place.accuracy && {accuracy:place.accuracy})} : undefined;
+// Artist as shown: a name, "Unknown artist", or nothing when not filled in yet.
+const artistOf = work => work.artistUnknown ? 'Unknown artist' : work.artist || '';
+// Life dates on a label: "b. 1975", "born 1975", "*1975", "(1932–2019)", "1932 - 2019".
+const LIFE_DATES = /\(?\s*(?:b\.|born|geb\.|nar\.|\*)\s*\d{4}\s*\)?|\(?\b1[5-9]\d\d\s*[–—-]\s*(?:(?:1[5-9]|20)\d\d)?\s*\)?/i;
+// "Untitled" in a few languages is a title, never a name.
+const UNTITLED = /^(?:untitled|bez názvu|ohne titel|sans titre|senza titolo|sin título|zonder titel)$/i;
+const NAME_PARTICLES = /^(?:van|von|der|den|de|da|di|du|la|le|del|y|and|&)$/i;
+// Guesses artist and title from label text: a name with life dates, or a name on the first line.
+function guessLabel(text) {
+  const lines = String(text || '').split('\n').map(line => line.trim()).filter(Boolean);
+  const clean = line => line.replace(/\([^)]*\)/g, '').replace(LIFE_DATES, '').replace(/[\s,;:–—-]+$/, '').trim();
+  const nameLike = line => {
+    const name = clean(line), words = name.split(/\s+/);
+    return !!name && !/\d/.test(name) && words.length <= 5 && !UNTITLED.test(name)
+      && words.every(word => /^\p{Lu}[\p{L}'’.-]*$/u.test(word) || NAME_PARTICLES.test(word));
+  };
+  const titleFrom = line => line ? line.replace(/,\s*(?:c\.\s*)?\d{4}(?:\s*[–-]\s*\d{2,4})?\s*$/, '').trim() : '';
+  for (let i = 0; i < Math.min(lines.length, 4); i++) {
+    if (!LIFE_DATES.test(lines[i])) continue;
+    // "Mira Vale" above "Czech, b. 1975": a single word or a list beside the dates is where the
+    // artist is from, so the name is the line above.
+    const rest = clean(lines[i]);
+    const origin = !rest || !/\s/.test(rest) || rest.includes(',');
+    if (i > 0 && origin && nameLike(lines[i - 1])) return {artist:clean(lines[i - 1]),title:titleFrom(lines[i + 1])};
+    if (nameLike(lines[i])) return {artist:rest,title:titleFrom(lines[i + 1])};
+  }
+  if (lines.length > 1 && nameLike(lines[0]) && lines[1].length <= 80) return {artist:clean(lines[0]),title:titleFrom(lines[1])};
+  return {title:titleFrom(lines[0])};
+}
+function knownArtists() {
+  const names = new Map();
+  works.forEach(work => work.artist && names.set(textKey(work.artist).trim(), work.artist));
+  return [...names.values()].sort((a, b) => a.localeCompare(b));
+}
+const firstLine = text => String(text || '').split('\n').map(line => line.trim()).find(Boolean)?.slice(0,160) || '';
+// A pause this long between photos starts a new artwork; quick detail shots stay together.
+const GAP_MS = 40 * 1000;
+const localDate = time => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0,10);
+const sessionOf = work => groups.find(group => group.type === 'session' && group.id === work.session);
+// Where an artwork is: its own place, falling back to its visit's.
+function placeOf(work) {
+  const session = sessionOf(work);
+  const name = work.place?.name || session?.venue || '';
+  const spot = hasPlace(work.place) ? work.place : hasPlace(session?.place) ? session.place : undefined;
+  return name || spot ? {name,spot} : undefined;
+}
+// Photos picked from the gallery long after they were taken must not get today's position.
+const RECENT_MS = 30 * 60 * 1000;
+// Current position from the phone (the app asks for location permission the first time).
+function locateDevice() {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) { resolve(null); return; }
+    navigator.geolocation.getCurrentPosition(
+      ({coords}) => resolve({lat:Number(coords.latitude.toFixed(6)),lon:Number(coords.longitude.toFixed(6)),
+        accuracy:Math.round(coords.accuracy)}),
+      () => resolve(null), {enableHighAccuracy:true,timeout:20000,maximumAge:120000});
+  });
+}
+let db, works = [], groups = [], photos = new Map(), view = 'session', scope = '', query = '';
+let artDraft, groupDraft, photoTarget = 'draft', selected = [], reading = false, writing = false, ocrBusy = false, statusTimer;
+let viewing = null, viewList = [], returnTo = '', labelling = null, shownWorks = [];
+const urls = new WeakMap();
+function photoUrl(blob) {
+  if (!urls.has(blob)) urls.set(blob, URL.createObjectURL(blob));
+  return urls.get(blob);
+}
+function releasePhoto(blob) {
+  if (urls.has(blob)) URL.revokeObjectURL(urls.get(blob));
+  urls.delete(blob);
+}
+// ---------- Thumbnails: small copies for grids, lists and pins ----------
+// Decoding a full camera photo for a small tile is what makes long lists slow, so every stored
+// photo gets a small JPEG copy (made once, in the background, and kept with the photo). Until it
+// exists the tile shows the full photo and is swapped when the copy is ready.
+const THUMB_WIDTH = 560;
+const thumbUrgent = [], thumbLater = [], thumbQueued = new Set();
+let thumbsRunning = false;
+const hasThumb = photo => photo?.thumb instanceof Blob;
+function thumbSrc(photo) {
+  if (hasThumb(photo)) return `src="${photoUrl(photo.thumb)}"`;
+  queueThumb(photo, true);
+  return `src="${photoUrl(photo.blob)}" data-thumb="${escapeHtml(photo.id)}"`;
+}
+function queueThumb(photo, urgent = false) {
+  if (!photo || hasThumb(photo) || !photos.has(photo.id)) return;
+  if (thumbQueued.has(photo.id)) {
+    if (!urgent) return;
+    const index = thumbLater.indexOf(photo.id);
+    if (index < 0) return;
+    thumbLater.splice(index, 1);
+  }
+  thumbQueued.add(photo.id);
+  (urgent ? thumbUrgent : thumbLater).push(photo.id);
+  if (!thumbsRunning) setTimeout(runThumbs, 50);
+}
+async function makeThumb(blob) {
+  const bitmap = await createImageBitmap(blob, {resizeWidth:THUMB_WIDTH,resizeQuality:'medium'});
+  try {
+    if (globalThis.OffscreenCanvas) {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      return await canvas.convertToBlob({type:'image/jpeg',quality:.8});
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    return await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .8));
+  } finally {
+    bitmap.close();
+  }
+}
+async function runThumbs() {
+  if (thumbsRunning) return;
+  thumbsRunning = true;
+  try {
+    while (thumbUrgent.length || thumbLater.length) {
+      const key = thumbUrgent.shift() || thumbLater.shift();
+      thumbQueued.delete(key);
+      const photo = photos.get(key);
+      if (!photo || hasThumb(photo)) continue;
+      let thumb;
+      try {
+        thumb = await makeThumb(photo.blob);
+      } catch (failure) {
+        console.warn('No thumbnail for', key, failure);
+        continue;
+      }
+      if (!thumb) continue;
+      // Read the stored record again, so a change made meanwhile (a new visit, say) is kept.
+      await commit(['photos'], tx => {
+        const store = tx.objectStore('photos');
+        const request = store.get(key);
+        request.onsuccess = () => {
+          if (request.result) store.put({...request.result,thumb});
+        };
+      }, false).catch(console.error);
+      photo.thumb = thumb;
+      const live = photos.get(key);
+      if (live) live.thumb = thumb;
+      document.querySelectorAll(`img[data-thumb="${CSS.escape(key)}"]`).forEach(img => {
+        img.src = photoUrl(thumb);
+        img.removeAttribute('data-thumb');
+      });
+      await new Promise(resolve => setTimeout(resolve, thumbUrgent.length ? 0 : 30));
+    }
+  } finally {
+    thumbsRunning = false;
+  }
+}
+function status(message) {
+  clearTimeout(statusTimer);
+  const el = byId('notice');
+  el.textContent = message;
+  el.hidden = false;
+  statusTimer = setTimeout(() => { el.hidden = true; }, 3500);
+}
+function error(el, message = '') {
+  el.textContent = message;
+  el.hidden = !message;
+}
+// Version 1 kept photo blobs and separate detail fields on each work.
+function upgradeWork(work, photoIds) {
+  const details = [work.artist, [work.year,work.medium].filter(Boolean).join(', '), work.venue,
+    work.tags && `Tags: ${work.tags}`, work.notes];
+  return {id:work.id,sample:!!work.sample,title:work.title || '',description:details.filter(Boolean).join('\n'),
+    session:work.session || '',collections:work.collections || [],added:work.added || Date.now(),photos:photoIds};
+}
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('artseen-archive', 2);
+    req.onupgradeneeded = event => {
+      for (const name of ['works', 'groups', 'settings', 'photos']) {
+        if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, {keyPath:'id'});
+      }
+      if (event.oldVersion !== 1) return;
+      const tx = req.transaction;
+      const old = tx.objectStore('works').getAll();
+      old.onsuccess = () => old.result.forEach(work => {
+        const list = (work.photos || []).map((blob, index) => ({id:`${work.id}-photo-${index}`,blob,kind:'art',
+          work:work.id,session:work.session || '',added:(work.added || 0) + index}));
+        list.forEach(photo => tx.objectStore('photos').put(photo));
+        tx.objectStore('works').put(upgradeWork(work, list.map(photo => photo.id)));
+      });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function read(store, key) {
+  return new Promise((resolve, reject) => {
+    const table = db.transaction(store).objectStore(store);
+    const req = key ? table.get(key) : table.getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+// Every change to artworks, visits, collections or photos also records when it happened, so the
+// backup reminder knows whether anything is missing from the last backup.
+const ARCHIVE_STORES = ['works','groups','photos'];
+function commit(stores, apply, change = true) {
+  const changes = change && stores.some(store => ARCHIVE_STORES.includes(store));
+  const time = Date.now();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(changes && !stores.includes('settings') ? [...stores, 'settings'] : stores, 'readwrite');
+    try {
+      apply(tx);
+      if (changes) tx.objectStore('settings').put({id:'last-change',time});
+    } catch (failure) { tx.abort(); reject(failure); return; }
+    tx.oncomplete = () => {
+      if (changes) lastChange = Math.max(lastChange, time);
+      resolve();
+    };
+    tx.onabort = () => reject(tx.error || new Error('Save interrupted'));
+  });
+}
+function replace(list, item) {
+  const index = list.findIndex(entry => entry.id === item.id);
+  if (index < 0) list.push(item);
+  else list[index] = item;
+}
+const sampleData = [
+  ['Soft architecture','Mira Vale','2024','Acrylic on linen', '#d2ac8e','#922d1d','#b8803a','#472d2b'],
+  ['Tidal study','Lena Moravec','2023','Oil on panel','#527573','#aec8b2','#1b3938','#e7d7a4'],
+  ['Folded light','Noa Klein','2025','Paper collage','#ded0aa','#b56a32','#242824','#f1e4c4'],
+  ['A quieter room','Mira Vale','2022','Oil on canvas','#9c9b8b','#474939','#b5a393','#342e2b'],
+  ['A field in late August','Iva Novak','2024','Mixed media','#c7ac65','#535738','#a0643d','#ded1a0'],
+  ['Blue interval','Noa Klein','2025','Gouache on paper','#809eab','#244766','#dba583','#e0d9c8']
+];
+function sampleImage(colors, index) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 700;
+  canvas.height = 550;
+  const ctx = canvas.getContext('2d');
+  let seed = 937 + index;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  ctx.fillStyle = colors[0];
+  ctx.fillRect(0, 0, 700, 550);
+  for (let layer = 0; layer < 9; layer++) {
+    ctx.fillStyle = colors[layer % 3 + 1];
+    ctx.globalAlpha = .68 + random() * .25;
+    ctx.beginPath();
+    if (index % 3 === 0) {
+      const x = random() * 650 - 80, y = random() * 460 - 60;
+      ctx.moveTo(x, y + 280);
+      ctx.lineTo(x, y + 100);
+      ctx.bezierCurveTo(x, y - 70, x + 170, y - 70, x + 170, y + 100);
+      ctx.lineTo(x + 170, y + 300);
+    } else if (index % 3 === 1) {
+      const y = layer * 72 - 40;
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(220, y + random() * 230 - 120, 450, y - random() * 170, 700, y + 70);
+      ctx.lineTo(710, y + 160);
+      ctx.lineTo(-10, y + 140);
+    } else {
+      const x = random() * 650 - 80, y = random() * 430 - 65;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 350, y + random() * 95);
+      ctx.lineTo(x + 60 + random() * 330, y + 200);
+      ctx.lineTo(x - 70, y + 230);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const image = ctx.getImageData(0, 0, 700, 550);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const grain = (random() - .5) * 31 + (i % 28 === 0 ? 6 : 0);
+    for (let channel = 0; channel < 3; channel++) image.data[i + channel] += grain;
+  }
+  ctx.putImageData(image, 0, 0);
+  return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .88));
+}
+async function seedExamples() {
+  if (await read('settings', 'initialized')) return;
+  const collection = {id:'sample-collection',type:'collection',name:'Studies in form'};
+  const session = {id:'sample-session',type:'session',name:'Afternoon at the gallery',venue:'Studio North',date:'2025-11-08'};
+  const entries = await Promise.all(sampleData.map(async ([title,artist,year,medium,...colors], index) => [{
+    id:`sample-${index}`,sample:true,title,description:`${artist}\n${year}, ${medium}\nFictional example artwork.`,
+    session:index < 3 ? session.id : '',collections:index % 2 === 0 ? [collection.id] : [],
+    added:100 - index,photos:[`sample-${index}-photo`]
+  }, {
+    id:`sample-${index}-photo`,kind:'art',work:`sample-${index}`,session:index < 3 ? session.id : '',
+    added:100 - index,blob:await sampleImage(colors,index)
+  }]));
+  await commit(['works','groups','settings','photos'], tx => {
+    const settings = tx.objectStore('settings');
+    const check = settings.get('initialized');
+    check.onsuccess = () => {
+      if (check.result) return;
+      entries.forEach(([work,photo]) => {
+        tx.objectStore('works').put(work);
+        tx.objectStore('photos').put(photo);
+      });
+      [collection,session].forEach(group => tx.objectStore('groups').put(group));
+      settings.put({id:'initialized'});
+    };
+  });
+}
+// Reads the capture time and GPS position from a JPEG's EXIF block.
+function readExif(buffer) {
+  const info = {};
+  try {
+    const view = new DataView(buffer);
+    if (view.getUint16(0) !== 0xFFD8) return info;
+    let offset = 2;
+    while (offset + 10 <= view.byteLength) {
+      const marker = view.getUint16(offset);
+      if ((marker & 0xFF00) !== 0xFF00 || marker === 0xFFDA) break;
+      if (marker === 0xFFE1 && view.getUint32(offset + 4) === 0x45786966) {
+        readTiff(view, offset + 10, info);
+        break;
+      }
+      offset += 2 + view.getUint16(offset + 2);
+    }
+  } catch (failure) {
+    console.warn('Unreadable photo metadata', failure);
+  }
+  return info;
+}
+function readTiff(view, start, info) {
+  const little = view.getUint16(start) === 0x4949;
+  const u16 = at => view.getUint16(start + at, little);
+  const u32 = at => view.getUint32(start + at, little);
+  const entries = at => {
+    const list = {};
+    for (let i = 0, n = u16(at); i < n; i++) {
+      const entry = at + 2 + i * 12;
+      list[u16(entry)] = {count:u32(entry + 4),value:entry + 8};
+    }
+    return list;
+  };
+  const ascii = entry => {
+    const at = entry.count > 4 ? u32(entry.value) : entry.value;
+    let text = '';
+    for (let i = 0; i < entry.count; i++) text += String.fromCharCode(view.getUint8(start + at + i));
+    return text.replace(/\0.*$/s, '');
+  };
+  const degrees = entry => {
+    const at = u32(entry.value);
+    let total = 0;
+    for (let i = 0; i < 3; i++) {
+      const divisor = u32(at + i * 8 + 4);
+      if (divisor) total += u32(at + i * 8) / divisor / 60 ** i;
+    }
+    return total;
+  };
+  if (u16(2) !== 42) return;
+  const root = entries(u32(4));
+  const exif = root[0x8769] ? entries(u32(root[0x8769].value)) : {};
+  const date = exif[0x9003] || exif[0x9004] || root[0x0132];
+  const parts = date && ascii(date).match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);
+  if (parts) {
+    const time = new Date(parts[1], parts[2] - 1, parts[3], parts[4], parts[5], parts[6]).getTime();
+    if (time > 0) info.taken = time;
+  }
+  const gps = root[0x8825] ? entries(u32(root[0x8825].value)) : {};
+  if (!gps[2] || !gps[4]) return;
+  const lat = degrees(gps[2]) * (gps[1] && ascii(gps[1]) === 'S' ? -1 : 1);
+  const lon = degrees(gps[4]) * (gps[3] && ascii(gps[3]) === 'W' ? -1 : 1);
+  // Android zeroes the position when it withholds a photo's location.
+  if ((lat || lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+    info.lat = Number(lat.toFixed(6));
+    info.lon = Number(lon.toFixed(6));
+  }
+}
+// Text recognition runs natively in the Android app (ML Kit) and is unavailable in a desktop browser.
+const textJobs = new Map();
+globalThis.artseenText = (key, text, failure, layout) => {
+  const job = textJobs.get(key);
+  textJobs.delete(key);
+  if (!job) return;
+  if (failure) {
+    job.reject(new Error(failure));
+    return;
+  }
+  try {
+    if (layout) text = layoutText(JSON.parse(layout));
+  } catch (problem) {
+    console.error(problem);
+  }
+  job.resolve(text);
+};
+// Rebuilds paragraphs from recognised lines and where they sit on the photo. A line was wrapped
+// by the printer when the next line's first word would not have fitted after it; then the two
+// join with a space (or, after a hyphen, with nothing). A gap, an indent or a change of type size
+// starts a new paragraph. Blocks that ML Kit split out of one paragraph join up again, and a
+// tilted photo is straightened first.
+function layoutText(layout) {
+  const median = list => {
+    const sorted = list.filter(Number.isFinite).sort((a, b) => a - b);
+    return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+  };
+  const raw = (layout.blocks || []).map(block => (block.lines || [])
+    .filter(line => line.text?.trim() && line.corners?.length === 8));
+  const all = raw.flat();
+  if (!all.length) return (layout.blocks || []).flatMap(block => (block.lines || []).map(line => line.text?.trim()).filter(Boolean)).join('\n');
+  // Straighten: turn everything by the typical slope of the lines.
+  const angle = median(all.map(({corners:c}) => Math.atan2(c[3] - c[1], c[2] - c[0])));
+  const cos = Math.cos(-angle), sin = Math.sin(-angle);
+  const measure = line => {
+    const xs = [], ys = [];
+    for (let i = 0; i < 8; i += 2) {
+      xs.push(line.corners[i] * cos - line.corners[i + 1] * sin);
+      ys.push(line.corners[i] * sin + line.corners[i + 1] * cos);
+    }
+    const text = line.text.trim().replace(/\s+/g, ' ');
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    return {text,left,right,top,bottom,width:right - left,height:bottom - top,char:(right - left) / Math.max(1, text.length)};
+  };
+  const blocks = raw.filter(lines => lines.length).map(lines => lines.map(measure));
+  const lineHeight = median(blocks.flat().map(line => line.height)) || 1;
+  // The usual distance from one line to the next; clearly more than that is a gap between paragraphs.
+  const pitches = blocks.flatMap(block => block.slice(1).map((line, index) => line.top - block[index].top))
+    .filter(pitch => pitch > 0.5 * lineHeight && pitch < 2.2 * lineHeight);
+  const pitch = median(pitches) || 1.4 * lineHeight;
+  const apartFrom = (prev, line) => line.top - prev.top > 1.3 * pitch * Math.max(1, line.height / lineHeight);
+  const similarSize = (a, b) => Math.abs(a.height - b.height) <= 0.35 * Math.max(a.height, b.height);
+  // Columns: consecutive blocks stacked closely, overlapping sideways, in the same type size.
+  const columns = [];
+  for (const block of blocks) {
+    const column = columns[columns.length - 1];
+    const last = column?.[column.length - 1], first = block[0];
+    const overlap = last ? Math.min(last.right, first.right) - Math.max(last.left, first.left) : 0;
+    if (last && first.top - last.top < 2.2 * pitch && first.top > last.top
+        && overlap > 0.5 * Math.min(last.width, first.width) && similarSize(last, first)) column.push(...block);
+    else columns.push([...block]);
+  }
+  const lowercase = text => /^\p{Ll}/u.test(text);
+  // Each column becomes paragraphs: lists of lines, with a flag for a visible gap before them.
+  const paragraphs = [];
+  let above = null;
+  for (const column of columns) {
+    const left = Math.min(...column.map(line => line.left));
+    const right = Math.max(...column.map(line => line.right));
+    const char = median(column.map(line => line.char)) || 1;
+    const wide = (right - left) / char >= 24;
+    column.forEach((line, index) => {
+      const prev = column[index - 1];
+      if (!prev) {
+        paragraphs.push({lines:[line],gap:!above || apartFrom(above, line)});
+        return;
+      }
+      const gap = apartFrom(prev, line);
+      // An indented first line still runs to the right edge; a short centred last line does not.
+      const indent = line.left - left > 1.5 * char && prev.left - left < 0.8 * char && right - line.right < 3 * char
+        && !lowercase(line.text);
+      const nextWord = line.text.split(' ')[0];
+      const room = (right - left) - prev.width;
+      // Letters differ in width and the boxes are a little uneven, so allow some slack.
+      const letter = Math.max(prev.char, line.char, char);
+      const fitted = room > (nextWord.length + 1) * letter * 1.15 + 1.5 * letter;
+      const header = prev.text.split(' ').length <= 3 && !lowercase(line.text);
+      const wrapped = !gap && !indent && !fitted && similarSize(prev, line)
+        && (lowercase(line.text) || (wide && !header));
+      if (wrapped) paragraphs[paragraphs.length - 1].lines.push(line);
+      else paragraphs.push({lines:[line],gap:gap || indent});
+    });
+    above = column[column.length - 1];
+  }
+  return paragraphs.map((paragraph, index) => {
+    let text = '';
+    for (const {text:line} of paragraph.lines) {
+      if (!text) text = line;
+      else if (/\p{L}-$/u.test(text) && lowercase(line)) text = text.slice(0, -1) + line;
+      else text += ' ' + line;
+    }
+    const prev = paragraphs[index - 1];
+    if (!prev) return text;
+    // Paragraphs of prose get a blank line between them; a run of short lines (artist, title,
+    // medium) stays together unless the label leaves a gap.
+    const apart = paragraph.gap || paragraph.lines.length > 1 || prev.lines.length > 1;
+    return (apart ? '\n\n' : '\n') + text;
+  }).join('');
+}
+// A JPEG copy, at most size pixels on its longer side, as base64 for the Android app.
+async function jpegBase64(blob, size) {
+  const bitmap = await createImageBitmap(blob);
+  const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL('image/jpeg', .92).split(',')[1];
+}
+// Sends a copy of the photo to another app chosen in Android's share sheet: Google Lens for
+// Search the web, or WhatsApp, mail and so on for Share. Only happens when you tap the button.
+async function sendPhoto(photo, button, search = false) {
+  if (!photo || !globalThis.ArtseenNative) return;
+  button.disabled = true;
+  try {
+    if (search) globalThis.ArtseenNative.searchImage(await jpegBase64(photo.blob, 2048));
+    else globalThis.ArtseenNative.sharePhoto(await jpegBase64(photo.blob, 3000), shareCaption(photo));
+  } catch (failure) {
+    console.error(failure);
+    status('Could not prepare the photo.');
+  } finally {
+    button.disabled = false;
+  }
+}
+const searchWeb = (photo, button) => sendPhoto(photo, button, true);
+// "Soft architecture, Mira Vale · Kunsthalle Praha, 8 Nov 2025"
+function shareCaption(photo) {
+  const work = works.find(item => item.id === photo.work);
+  if (!work) return '';
+  const place = placeOf(work)?.name || sessionOf(work)?.name;
+  const time = photo.taken || coverOf(workPhotos(work))?.taken;
+  const where = [place, time && shortDate(time)].filter(Boolean).join(', ');
+  return [[work.title, work.artistUnknown ? '' : work.artist].filter(Boolean).join(', '), where].filter(Boolean).join(' · ');
+}
+async function recognize(blob) {
+  const data = await jpegBase64(blob, 2400);
+  return new Promise((resolve, reject) => {
+    const key = id();
+    textJobs.set(key, {resolve,reject});
+    globalThis.ArtseenNative.recognizeText(key, data);
+  });
+}
+const workPhotos = work => work.photos.map(key => photos.get(key)).filter(Boolean);
+const coverOf = list => list.find(photo => photo.kind === 'art') || list[0];
+const located = list => list.find(photo => photo.kind === 'art' && hasPlace(photo)) || list.find(hasPlace);
+function photoPlace(list) {
+  const spot = located(list);
+  return spot ? {lat:spot.lat,lon:spot.lon,source:'photo'} : undefined;
+}
+const unsorted = session => [...photos.values()].filter(photo => photo.session === session && !photo.work).sort(byTime);
+function inGroup(work, group) {
+  return group.type === 'session' ? work.session === group.id : work.collections.includes(group.id);
+}
+function matches(work, search) {
+  if (!search.trim()) return true;
+  const associated = groups.filter(group => inGroup(work,group))
+    .flatMap(group => [group.name,group.venue,group.date]);
+  const index = textKey([work.title || 'Untitled',artistOf(work),work.description,work.place?.name,...associated].join(' '));
+  return textKey(search).trim().split(/\s+/).every(word => index.includes(word));
+}
+function workCard(work) {
+  const list = workPhotos(work);
+  const photo = coverOf(list);
+  const session = view !== 'session' && groups.find(group => group.id === work.session);
+  const time = photo?.taken || (work.sample ? 0 : work.added);
+  const info = [session?.name || work.place?.name, time && shortDate(time)].filter(Boolean).map(escapeHtml).join(' · ');
+  const name = [work.title || 'Untitled', artistOf(work)].filter(Boolean).join(', ');
+  return `<article class="card${marked.has(work.id) ? ' marked' : ''}"><button class="work" data-art="${escapeHtml(work.id)}"
+    ${compact ? `aria-label="${escapeHtml(name)}" title="${escapeHtml(name)}"` : ''}
+    ${selecting ? `aria-pressed="${marked.has(work.id)}"` : ''}>
+    <span class="cover"><span class="tick" aria-hidden="true"></span>${photo ? `<img alt="" loading="lazy" ${thumbSrc(photo)}>` : `<span class="subtle">${compact ? escapeHtml(work.title || 'Untitled') : 'No photo'}</span>`}
+    ${list.length > 1 ? `<span class="count">${count(list.length,'photo')}</span>` : ''}</span>
+    <strong>${escapeHtml(work.title || 'Untitled')}</strong>
+    ${artistOf(work) ? `<span class="artist">${escapeHtml(artistOf(work))}</span>` : ''}
+    ${info ? `<span class="subtle">${info}</span>` : ''}
+    </button></article>`;
+}
+// ---------- Archive filters: combine with each other and with search ----------
+const filters = {loose:false,details:false,noPlace:false,collection:''};
+const FILTERS = [['loose','Not in a visit'],['details','Needs details'],['noPlace','No location']];
+const filtering = () => filters.loose || filters.details || filters.noPlace || !!filters.collection;
+function passesFilters(work) {
+  if (filters.loose && sessionOf(work)) return false;
+  if (filters.details && work.title && (work.artist || work.artistUnknown)) return false;
+  if (filters.noPlace && placeOf(work)?.spot) return false;
+  if (filters.collection && !work.collections.includes(filters.collection)) return false;
+  return true;
+}
+function filterBar() {
+  const collections = groups.filter(group => group.type === 'collection').sort((a, b) => a.name.localeCompare(b.name));
+  if (filters.collection && !collections.some(group => group.id === filters.collection)) filters.collection = '';
+  return `<div class="filters" id="filters" role="group" aria-label="Filters">
+    ${FILTERS.map(([key, label]) => `<button type="button" data-filter="${key}" aria-pressed="${filters[key]}">${label}</button>`).join('')}
+    ${collections.length ? `<select id="filter-collection" aria-label="Collection"><option value="">Any collection</option>
+      ${collections.map(group => `<option value="${escapeHtml(group.id)}" ${filters.collection === group.id ? 'selected' : ''}>${escapeHtml(group.name)}</option>`).join('')}
+      </select>` : ''}
+    ${filtering() ? '<button type="button" data-filter="clear">Clear</button>' : ''}</div>`;
+}
+// ---------- Selecting several artworks: long-press a card, or tap Select ----------
+let selecting = false, pressedLong = false;
+const marked = new Set();
+const selectBar = byId('select-bar');
+function startSelecting(first) {
+  selecting = true;
+  if (first) marked.add(first);
+  renderWorks();
+}
+function endSelecting(redraw = true) {
+  if (!selecting) return;
+  selecting = false;
+  marked.clear();
+  if (redraw) renderWorks();
+  else updateSelectBar();
+}
+function toggleMarked(key) {
+  if (marked.has(key)) marked.delete(key);
+  else marked.add(key);
+  const button = byId('work-grid').querySelector(`[data-art="${CSS.escape(key)}"]`);
+  button?.closest('.card').classList.toggle('marked', marked.has(key));
+  button?.setAttribute('aria-pressed', marked.has(key));
+  updateSelectBar();
+}
+function updateSelectBar() {
+  // Artworks deleted or moved out of view are no longer selected.
+  for (const key of marked) if (!works.some(work => work.id === key)) marked.delete(key);
+  selectBar.hidden = !selecting;
+  document.body.classList.toggle('selecting', selecting);
+  if (!selecting) return;
+  byId('select-count').textContent = marked.size ? `${marked.size} selected` : 'Tap artworks to select';
+  const visible = shownWorks.length > 0 && shownWorks.every(key => marked.has(key));
+  selectBar.querySelector('[data-bulk="all"]').textContent = visible ? 'Select none' : 'Select all';
+  selectBar.querySelectorAll('[data-bulk]:not([data-bulk="all"]):not([data-bulk="done"])').forEach(button => {button.disabled = !marked.size;});
+}
+const markedWorks = () => works.filter(work => marked.has(work.id));
+// Long-press on a card starts selecting with that card.
+let pressTimer = null, pressStart = null;
+byId('main').addEventListener('pointerdown', event => {
+  const key = event.target.closest('.work')?.dataset.art;
+  if (!key || selecting || event.button > 0) return;
+  pressStart = {x:event.clientX,y:event.clientY};
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(() => {
+    pressTimer = null;
+    pressedLong = true;
+    navigator.vibrate?.(30);
+    startSelecting(key);
+    status('Selecting: tap more artworks, or Done to stop.');
+  }, 650);
+});
+byId('main').addEventListener('pointermove', event => {
+  if (pressTimer && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > 10) {
+    clearTimeout(pressTimer);
+    pressTimer = null;
+  }
+});
+for (const type of ['pointerup','pointercancel']) byId('main').addEventListener(type, () => {
+  clearTimeout(pressTimer);
+  pressTimer = null;
+  // A long-press that ends without a click (finger moved) must not swallow the next tap.
+  setTimeout(() => {pressedLong = false;}, 400);
+});
+byId('main').addEventListener('contextmenu', event => {
+  if (event.target.closest('.work')) event.preventDefault();
+});
+// Asks for a name, with earlier names suggested as you type.
+const nameDialog = byId('name-dialog');
+let nameResolve = null, nameSource = () => [];
+function askName({title, label, ok, names = () => [], unknown = false}) {
+  byId('name-heading').textContent = title;
+  byId('name-label').textContent = label;
+  byId('name-ok').textContent = ok;
+  byId('name-unknown').hidden = !unknown;
+  byId('name-chips').hidden = true;
+  field(byId('name-form'),'name').value = '';
+  nameSource = names;
+  nameDialog.showModal();
+  return new Promise(resolve => {nameResolve = resolve;});
+}
+function finishName(value) {
+  const resolve = nameResolve;
+  nameResolve = null;
+  if (nameDialog.open) nameDialog.close();
+  resolve?.(value);
+}
+byId('name-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = field(byId('name-form'),'name').value.trim();
+  if (name) finishName({name});
+  else field(byId('name-form'),'name').focus();
+});
+byId('name-unknown').onclick = () => finishName({unknown:true});
+nameDialog.addEventListener('close', () => finishName(null));
+suggestAsYouType(field(byId('name-form'),'name'), byId('name-chips'), () => nameSource());
+// Collections, through the same chooser as visits. Resolves with an id, 'new', 'remove' or null.
+function pickCollection(title) {
+  const current = groups.find(group => group.id === scope && group.type === 'collection');
+  const choices = groups.filter(group => group.type === 'collection' && group !== current)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  byId('picker-heading').textContent = title;
+  byId('picker-options').innerHTML = choices.map(group => `<button type="button" data-pick-visit="${escapeHtml(group.id)}">
+      <strong>${escapeHtml(group.name)}</strong><span class="subtle">${count(works.filter(work => work.collections.includes(group.id)).length,'artwork')}</span></button>`).join('')
+    + `<button type="button" data-pick-visit="new" class="${choices.length ? '' : 'primary'}">＋ New collection</button>`
+    + (current ? `<button type="button" data-pick-visit="remove">Remove from “${escapeHtml(current.name)}”</button>` : '');
+  visitPicker.showModal();
+  return new Promise(resolve => {pickerResolve = resolve;});
+}
+async function saveWorks(list) {
+  await commit(['works'], tx => list.forEach(work => tx.objectStore('works').put(work)));
+  list.forEach(work => replace(works, work));
+}
+async function bulkVisit() {
+  const list = markedWorks();
+  const keys = list.map(work => work.id);
+  const first = [...list].sort((a, b) => workTime(a) - workTime(b))[0];
+  const current = groups.find(group => group.id === scope && group.type === 'session');
+  const choice = await pickVisit({title:`Move ${count(keys.length,'artwork')} to which visit?`,exclude:current?.id || '',
+    date:localDate(workTime(first)),spot:placeOf(first)?.spot,allowNone:list.some(work => work.session)});
+  if (!choice) return;
+  if (choice === 'new') {
+    endSelecting();
+    openGroup(null, {name:`Gallery visit, ${shortDate(workTime(first))}`,date:localDate(workTime(first)),
+      place:strip(placeOf(first)?.spot),move:{works:keys}});
+    return;
+  }
+  const visit = groups.find(group => group.id === choice);
+  act(async () => {
+    await joinVisit(visit ? visit.id : '', keys);
+    endSelecting();
+    render();
+    status(visit ? `Moved ${count(keys.length,'artwork')} to ${visitLabel(visit)}` : `${count(keys.length,'artwork')} no longer in a visit`);
+  });
+}
+async function bulkCollection() {
+  const list = markedWorks();
+  let choice = await pickCollection(`Add ${count(list.length,'artwork')} to which collection?`);
+  if (!choice) return;
+  let made = null;
+  if (choice === 'new') {
+    const answer = await askName({title:'New collection',label:'Name',ok:'Create and add',
+      names:() => groups.filter(group => group.type === 'collection').map(group => group.name)});
+    if (!answer) return;
+    made = groups.find(group => group.type === 'collection' && textKey(group.name) === textKey(answer.name))
+      || {id:id(),type:'collection',name:answer.name};
+    choice = made.id;
+  }
+  const remove = choice === 'remove' ? scope : '';
+  const collection = groups.find(group => group.id === (remove || choice)) || made;
+  const changed = list.map(work => ({...work,collections:remove ? work.collections.filter(key => key !== remove)
+    : [...new Set([...work.collections, choice])]}));
+  act(async () => {
+    if (made && !groups.includes(made)) {
+      await commit(['groups'], tx => tx.objectStore('groups').put(made));
+      groups.push(made);
+    }
+    await saveWorks(changed);
+    endSelecting();
+    render();
+    status(remove ? `Removed ${count(changed.length,'artwork')} from “${collection.name}”`
+      : `Added ${count(changed.length,'artwork')} to “${collection.name}”`);
+  });
+}
+async function bulkArtist() {
+  const list = markedWorks();
+  const answer = await askName({title:`Artist of ${count(list.length,'artwork')}`,label:'Artist',ok:'Set artist',
+    names:knownArtists,unknown:true});
+  if (!answer) return;
+  const changed = list.map(work => ({...work,artist:answer.unknown ? '' : answer.name,artistUnknown:!!answer.unknown}));
+  act(async () => {
+    await saveWorks(changed);
+    endSelecting();
+    render();
+    status(`Artist set for ${count(changed.length,'artwork')}`);
+  });
+}
+// Shares the cover photo of each selected artwork, all in one go.
+const SHARE_MAX = 30;
+async function bulkShare() {
+  const native = globalThis.ArtseenNative;
+  if (!native?.addSharePhoto || reading || writing) return;
+  const covers = markedWorks().map(work => coverOf(workPhotos(work))).filter(Boolean);
+  if (!covers.length) {
+    status('The selected artworks have no photos.');
+    return;
+  }
+  if (covers.length > SHARE_MAX && !confirm(`Share the first ${SHARE_MAX} of ${covers.length} photos?`)) return;
+  const list = covers.slice(0, SHARE_MAX);
+  writing = true;
+  try {
+    native.clearSharePhotos();
+    for (const [index, photo] of list.entries()) {
+      if (list.length > 3) progress(`Preparing photos (${index + 1} of ${list.length})…`, index, list.length);
+      if (cancelled) throw new Error('cancelled');
+      if (!native.addSharePhoto(await jpegBase64(photo.blob, 2048))) throw new Error('Could not write a photo');
+    }
+    native.sharePhotos(list.length === 1 ? shareCaption(list[0]) : list.map(shareCaption).filter(Boolean).join('\n'));
+  } catch (failure) {
+    native.clearSharePhotos();
+    if (failure.message !== 'cancelled') {
+      console.error(failure);
+      status('Could not prepare the photos.');
+    }
+  } finally {
+    writing = false;
+    cancelled = false;
+    if (progressDialog.open) progressDialog.close();
+  }
+}
+function bulkDelete() {
+  const list = markedWorks();
+  const gone = list.flatMap(work => workPhotos(work));
+  if (!confirm(`Delete ${count(list.length,'artwork')}${gone.length ? ` and ${count(gone.length,'photo')}` : ''}? This cannot be undone.`)) return;
+  act(async () => {
+    await commit(['works','photos'], tx => {
+      list.forEach(work => tx.objectStore('works').delete(work.id));
+      gone.forEach(photo => tx.objectStore('photos').delete(photo.id));
+    });
+    forget(gone);
+    const keys = new Set(list.map(work => work.id));
+    works = works.filter(work => !keys.has(work.id));
+    endSelecting();
+    render();
+    status(`Deleted ${count(list.length,'artwork')}`);
+  });
+}
+selectBar.onclick = event => {
+  const bulk = event.target.closest('[data-bulk]')?.dataset.bulk;
+  if (!bulk || (reading || writing) && bulk !== 'done') return;
+  if (bulk === 'done') endSelecting();
+  if (bulk === 'all') {
+    const all = shownWorks.every(key => marked.has(key));
+    shownWorks.forEach(key => all ? marked.delete(key) : marked.add(key));
+    renderWorks();
+  }
+  if (!marked.size) return;
+  if (bulk === 'visit') bulkVisit();
+  if (bulk === 'collection') bulkCollection();
+  if (bulk === 'artist') bulkArtist();
+  if (bulk === 'share') bulkShare();
+  if (bulk === 'delete') bulkDelete();
+};
+// ---------- Sorting, with headings where they help ----------
+const SORTS = [['added','Date added'],['seen','Date seen'],['artist','Artist'],['title','Title']];
+const remembered = key => { try { return localStorage.getItem(key); } catch { return null; } };
+let sortBy = remembered('artseen-sort') || 'added';
+if (!SORTS.some(([key]) => key === sortBy)) sortBy = 'added';
+// Dates start with the newest and names with A; the arrow button turns the order round.
+let sortReversed = remembered('artseen-sort-reversed') === '1';
+const byDate = sort => sort === 'added' || sort === 'seen';
+const sortDirection = () => byDate(sortBy) ? (sortReversed ? 'Oldest first' : 'Newest first') : (sortReversed ? 'Z–A' : 'A–Z');
+const directionButton = () => `<button type="button" id="sort-direction" data-action="sort-direction"
+  aria-label="Order: ${sortDirection()}. Tap to reverse">${sortReversed ? '↑' : '↓'} ${sortDirection()}</button>`;
+// Compact: small square photos without text, so many more fit on a screen.
+let compact = remembered('artseen-compact') === '1';
+const layoutButton = () => `<button type="button" id="layout" data-action="layout" aria-pressed="${compact}"
+  aria-label="Compact view" title="${compact ? 'Show titles' : 'Compact view: photos only'}">${compact ? '☰' : '▦'}</button>`;
+function toggleLayout() {
+  compact = !compact;
+  try { localStorage.setItem('artseen-compact', compact ? '1' : '0'); } catch {}
+  byId('layout').outerHTML = layoutButton();
+  renderWorks();
+}
+function sortControls() {
+  return `<select id="sort" aria-label="Sort by">${SORTS.map(([key, label]) => `<option value="${key}" ${sortBy === key ? 'selected' : ''}>${label}</option>`).join('')}</select>
+    ${directionButton()}`;
+}
+function toggleSortDirection() {
+  sortReversed = !sortReversed;
+  try { localStorage.setItem('artseen-sort-reversed', sortReversed ? '1' : '0'); } catch {}
+  byId('sort-direction').outerHTML = directionButton();
+  renderWorks();
+}
+const collator = new Intl.Collator(undefined, {sensitivity:'base',numeric:true});
+// Empty names sort after real ones.
+const byName = (a, b) => !a === !b ? collator.compare(a, b) : a ? -1 : 1;
+const monthOf = time => new Date(time).toLocaleDateString(undefined, {month:'long',year:'numeric'});
+function artistHeading(work) {
+  if (work.artist) return work.artist;
+  return work.artistUnknown ? 'Unknown artist' : 'No artist yet';
+}
+// Reversing flips the names (Z–A) or dates, but artworks without a name stay at the end.
+function sortWorks(list) {
+  const sign = sortReversed ? -1 : 1;
+  const name = (a, b) => !a === !b ? sign * collator.compare(a, b) : a ? -1 : 1;
+  const sorted = [...list];
+  if (sortBy === 'seen') sorted.sort((a, b) => sign * (workTime(b) - workTime(a)));
+  else if (sortBy === 'artist') sorted.sort((a, b) => name(a.artist || '', b.artist || '')
+    || (a.artistUnknown === b.artistUnknown ? 0 : a.artistUnknown ? -1 : 1)
+    || byName(a.title || '', b.title || '') || b.added - a.added);
+  else if (sortBy === 'title') sorted.sort((a, b) => name(a.title || '', b.title || '') || b.added - a.added);
+  else sorted.sort((a, b) => sign * (b.added - a.added));
+  return sorted;
+}
+// Cards, with a heading whenever the artist (or the month, by date seen) changes.
+// The grid is filled a screenful at a time: more cards are added as you scroll towards the end.
+const grid = {entries:[],shown:0,last:null};
+const gridPage = () => compact ? 120 : 36;
+function moreCards() {
+  const headingOf = sortBy === 'artist' ? artistHeading
+    : sortBy === 'seen' ? work => monthOf(workTime(work)) : null;
+  const next = grid.entries.slice(grid.shown, grid.shown + gridPage());
+  const html = next.map(work => {
+    const heading = headingOf?.(work);
+    const head = heading !== undefined && heading !== null && heading !== grid.last
+      ? `<h3 class="grid-head">${escapeHtml(heading)}</h3>` : '';
+    grid.last = heading;
+    return head + workCard(work);
+  }).join('');
+  grid.shown += next.length;
+  byId('work-grid')?.insertAdjacentHTML('beforeend', html);
+  watchGridEnd();
+}
+let gridWatcher = null;
+function watchGridEnd() {
+  const box = byId('work-grid');
+  gridWatcher?.disconnect();
+  if (!box || grid.shown >= grid.entries.length || !box.lastElementChild) return;
+  gridWatcher = new IntersectionObserver(seen => {
+    if (seen.some(entry => entry.isIntersecting)) moreCards();
+  }, {rootMargin:'1200px 0px'});
+  gridWatcher.observe(box.lastElementChild);
+}
+function renderWorks() {
+  const active = groups.find(group => group.id === scope);
+  const archive = view === 'archive' && !active;
+  const inScope = works.filter(work => !active || inGroup(work,active));
+  const entries = sortWorks(inScope.filter(work => matches(work,query) && (!archive || passesFilters(work))));
+  byId('result-count').textContent = entries.length < inScope.length
+    ? `${entries.length} of ${count(inScope.length,'artwork')}` : count(entries.length,'artwork');
+  Object.assign(grid, {entries,shown:0,last:null});
+  byId('work-grid').innerHTML = '';
+  moreCards();
+  byId('work-grid').classList.toggle('selecting', selecting);
+  byId('work-grid').classList.toggle('compact', compact);
+  updateSelectBar();
+  shownWorks = entries.map(work => work.id);
+  byId('work-empty').hidden = entries.length > 0;
+  byId('work-empty').textContent = archive && filtering() ? 'No artworks match these filters.'
+    : query.trim() ? 'No artworks match your search.'
+    : active?.type === 'session' ? emptyText(active) : 'Add an artwork to get started.';
+}
+const emptyText = session => unsorted(session.id).length ? 'Sort the photos under Photos to sort into artworks.'
+  : 'Take or choose photos of the artworks you see.';
+// Unsorted photos of a visit, grouped into suggested artworks, in the order they were taken.
+function batchesOf(session) {
+  const map = new Map();
+  for (const photo of unsorted(session)) {
+    const key = photo.batch || photo.id;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(photo);
+  }
+  return [...map.values()];
+}
+// Gives the fresh photos a group. A new artwork starts after a pause, or when an artwork photo
+// follows a label (or a label follows an artwork, if you photograph labels first).
+function assignBatches(list, fresh) {
+  const labelFirst = list[0]?.kind === 'label';
+  let prev, batch, hasArt = false, hasLabel = false;
+  for (const photo of list) {
+    if (!fresh.has(photo.id)) {
+      if ((photo.batch || photo.id) !== batch) [batch, hasArt, hasLabel] = [photo.batch || photo.id, false, false];
+    } else {
+      const pause = prev && (photo.taken || photo.added) - (prev.taken || prev.added) > GAP_MS;
+      const turn = labelFirst ? photo.kind === 'label' && hasArt : photo.kind === 'art' && hasLabel;
+      if (!prev || pause || turn) [batch, hasArt, hasLabel] = [id(), false, false];
+      photo.batch = batch;
+    }
+    hasArt ||= photo.kind !== 'label';
+    hasLabel ||= photo.kind === 'label';
+    prev = photo;
+  }
+}
+async function savePhotos(list) {
+  await commit(['photos'], tx => list.forEach(photo => tx.objectStore('photos').put(photo)));
+  list.forEach(photo => photos.set(photo.id, photo));
+}
+// Reads the text of photos you marked as labels, in the background. Photos are never
+// marked as labels automatically. Photos marked while reading join the queue.
+const toRead = [];
+async function readLabelTexts(keys) {
+  const fresh = keys.filter(key => photos.get(key)?.kind === 'label' && photos.get(key).text === undefined);
+  if (!globalThis.ArtseenNative || !fresh.length) return;
+  toRead.push(...fresh);
+  if (labelling) {
+    labelling.total += fresh.length;
+    refreshIntake();
+    return;
+  }
+  labelling = {done:0,total:toRead.length};
+  refreshIntake();
+  try {
+    while (toRead.length) {
+      const key = toRead.shift();
+      const photo = photos.get(key);
+      if (photo && !photo.work && photo.kind === 'label') {
+        try {
+          const text = (await recognize(photo.blob)).trim();
+          const current = photos.get(key);
+          if (current && !current.work) await savePhotos([{...current,text}]);
+        } catch (failure) {
+          console.error(failure);
+        }
+      }
+      labelling.done++;
+      refreshIntake();
+    }
+  } finally {
+    toRead.length = 0;
+    labelling = null;
+    refreshIntake();
+  }
+}
+// Top of a visit: capture buttons, always within reach.
+function intakeButtons(session) {
+  return `<section class="intake-top">
+    <div class="row"><button class="primary" data-action="camera">Take photo</button><button data-action="import">Choose photos</button>
+    ${globalThis.ArtseenNative ? '<button data-action="apps">From another app…</button>' : ''}</div>
+    <p class="subtle" id="intake-hint" ${unsorted(session.id).length ? 'hidden' : ''}>Photograph artworks and their labels, or choose photos you took here. They wait under Photos to sort, grouped into artworks for you to check.</p>
+    </section>`;
+}
+// End of a visit: photos still to sort, folded away unless you just added some or opened it.
+let intakeOpen = false;
+function intake(session) {
+  const batches = batchesOf(session.id);
+  const total = batches.reduce((sum, batch) => sum + batch.length, 0);
+  const busy = labelling ? 'disabled' : '';
+  const chosen = selected.map(key => photos.get(key)).filter(Boolean);
+  const allLabels = chosen.length && chosen.every(photo => photo.kind === 'label');
+  if (!total) return '<div id="intake"></div>';
+  return `<details class="intake" id="intake" ${intakeOpen || labelling ? 'open' : ''}>
+    <summary><h3>Photos to sort · ${total}</h3></summary>
+    ${total ? `
+    ${labelling ? `<p class="subtle" aria-live="polite">Reading labels ${labelling.done} of ${labelling.total}…</p>`
+      : `<p class="subtle">Grouped into ${count(batches.length,'artwork')} by when you took them. Select photos to move them into a new group, or mark the label photos so their text becomes the title.</p>`}
+    ${chosen.length ? `<div class="row"><button class="primary" data-action="split" ${busy}>Make new group</button>
+      <button data-action="label" ${busy}>${allLabels ? 'Not a label' : 'Mark as label'}</button>
+      <button data-action="delete-photos" ${busy}>Delete</button>
+      <button data-action="clear">Clear selection · ${chosen.length}</button></div>`
+      : `<div class="row"><button class="primary" data-action="save-all" ${busy}>Save all as ${count(batches.length,'artwork')}</button></div>`}
+    <div class="batches">${batches.map((batch, index) => {
+      const label = batch.find(photo => photo.kind === 'label' && photo.text);
+      const guess = guessLabel(label?.text);
+      const heading = [guess.artist, guess.title].filter(Boolean).join(' · ');
+      return `<div class="batch"><div class="batch-head"><strong>${escapeHtml(heading || (batch.some(photo => photo.kind === 'label') ? 'Label' : 'No label'))}</strong>
+        ${index ? `<button data-merge="${index}" ${busy} aria-label="Merge with the group above">Merge ↑</button>` : ''}
+        <button data-make="${index}" ${busy}>Edit &amp; save</button></div>
+        <div class="pool">${batch.map(photo => `<button data-pick="${escapeHtml(photo.id)}" aria-pressed="${selected.includes(photo.id)}"
+          aria-label="${photo.kind === 'label' ? 'Label photo' : 'Photo'} ${escapeHtml(shortDate(photo.taken || photo.added))}">
+          <img alt="" loading="lazy" ${thumbSrc(photo)}>${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>`).join('')}</div></div>`;
+    }).join('')}</div>` : ''}
+    </details>`;
+}
+// ---------- Map: OpenStreetMap tiles; the archive itself never leaves the phone ----------
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const CLUSTER_PX = 46;
+let mapView = null, mapLayer = null, mapState = null, mapFocus = null, pickMap = null, picked = null;
+function baseMap(el) {
+  const map = L.map(el, {zoomSnap:0.5,worldCopyJump:true});
+  L.tileLayer(TILES, {maxZoom:19,attribution:ATTRIBUTION}).addTo(map);
+  map.attributionControl.setPrefix(false);
+  return map;
+}
+// Visits are one pin each; artworks outside a visit get their own pin.
+function mapPoints() {
+  const points = [];
+  for (const group of groups) {
+    if (group.type !== 'session') continue;
+    const spot = hasPlace(group.place) ? group.place
+      : photoPlace([...photos.values()].filter(photo => photo.session === group.id));
+    if (spot) points.push({kind:'visit',lat:spot.lat,lon:spot.lon,group,count:works.filter(work => work.session === group.id).length});
+  }
+  for (const work of works) {
+    if (sessionOf(work)) continue;
+    const spot = hasPlace(work.place) ? work.place : work.place === null ? undefined : photoPlace(workPhotos(work));
+    if (spot) points.push({kind:'work',lat:spot.lat,lon:spot.lon,work});
+  }
+  return points;
+}
+const pinIcon = (html, className, size = 44) => L.divIcon({html:`<span class="pin ${className}">${html}</span>`,
+  className:'',iconSize:[size,size],iconAnchor:[size / 2,size / 2],popupAnchor:[0,-size / 2]});
+function pointLabel(point) {
+  if (point.kind === 'visit') {
+    const {group} = point;
+    return `<strong>${escapeHtml(group.name)}</strong>
+      <span class="subtle">${[group.venue,group.date,count(point.count,'artwork')].filter(Boolean).map(escapeHtml).join(' · ')}</span>
+      <button type="button" data-map-visit="${escapeHtml(group.id)}">Open visit</button>`;
+  }
+  return `<button type="button" class="link" data-map-art="${escapeHtml(point.work.id)}">${escapeHtml(point.work.title || 'Untitled')}</button>`;
+}
+function drawPins() {
+  if (!mapView) return;
+  mapLayer.clearLayers();
+  const clusters = [];
+  for (const point of mapPoints()) {
+    const px = mapView.latLngToLayerPoint([point.lat,point.lon]);
+    const near = clusters.find(cluster => cluster.px.distanceTo(px) < CLUSTER_PX);
+    if (near) near.points.push(point);
+    else clusters.push({px,points:[point]});
+  }
+  for (const {points} of clusters) {
+    const [first] = points;
+    if (points.length === 1 && first.kind === 'work') {
+      const cover = coverOf(workPhotos(first.work));
+      L.marker([first.lat,first.lon], {icon:pinIcon(cover ? `<img alt="" ${thumbSrc(cover)}>` : '🖼', 'pin-art'),
+        title:first.work.title || 'Untitled'}).on('click', () => openView(first.work)).addTo(mapLayer);
+    } else if (points.length === 1) {
+      L.marker([first.lat,first.lon], {icon:pinIcon(String(first.count), 'pin-visit'),title:first.group.name})
+        .bindPopup(pointLabel(first)).addTo(mapLayer);
+    } else {
+      const bounds = L.latLngBounds(points.map(point => [point.lat,point.lon]));
+      const marker = L.marker(bounds.getCenter(), {icon:pinIcon(String(points.length), 'pin-group'),title:count(points.length,'place')}).addTo(mapLayer);
+      // Zoom in to separate the pins; when they share a spot, list them instead.
+      if (mapView.getZoom() >= 17 || mapView.getBoundsZoom(bounds) <= mapView.getZoom()) {
+        marker.bindPopup(points.map(pointLabel).join('<hr>'));
+      } else {
+        marker.on('click', () => mapView.fitBounds(bounds, {padding:[60,60],maxZoom:18}));
+      }
+    }
+  }
+}
+function mapPopupClick(event) {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.mapVisit) navigate('session', button.dataset.mapVisit);
+  if (button.dataset.mapArt) openView(works.find(work => work.id === button.dataset.mapArt));
+}
+// The big heading of a top-level section repeats the tab name, so it can be hidden for good
+// (✕ next to it) to make room. Visits and collections keep their names.
+let introHidden = false;
+function leadHtml(title, caption, actions, removable) {
+  if (removable && introHidden) return `<h1 class="sr-only">${title}</h1>
+    <div class="lead compact">${actions}</div>`;
+  return `<div class="lead"><div><h1>${title}</h1>${caption ? `<p class="caption">${caption}</p>` : ''}</div>
+    <div class="lead-actions">${actions}${removable ? '<button type="button" class="hide-intro" data-action="hide-intro" aria-label="Hide these headings" title="Hide these headings">✕</button>' : ''}</div></div>`;
+}
+async function setIntroHidden(hidden) {
+  introHidden = hidden;
+  byId('show-intro').hidden = !hidden;
+  render();
+  if (hidden) status('Headings hidden. “Show headings” at the bottom brings them back.');
+  try {
+    await commit(['settings'], tx => tx.objectStore('settings').put({id:'intro-hidden',hidden}));
+  } catch (failure) {
+    console.error(failure);
+  }
+}
+function renderMap() {
+  const main = byId('main');
+  main.innerHTML = `${leadHtml('Map', 'Your gallery visits and the artworks you found elsewhere.',
+    '<button data-action="locate">Show my location</button>', true)}
+    <div id="map" class="map" role="region" aria-label="Map of visits and artworks"></div>
+    <p class="subtle" id="map-note" hidden></p>`;
+  main.setAttribute('aria-busy','false');
+  byId('samples').hidden = !works.some(work => work.sample);
+  if (!globalThis.L) {
+    byId('map').hidden = true;
+    error(byId('map-note'), 'The map could not be loaded.');
+    return;
+  }
+  mapView = baseMap(byId('map'));
+  mapLayer = L.layerGroup().addTo(mapView);
+  mapView.on('zoomend', drawPins);
+  mapView.on('popupopen', event => {event.popup.getElement().onclick = mapPopupClick;});
+  const points = mapPoints();
+  if (mapFocus) mapView.setView([mapFocus.lat,mapFocus.lon], 17);
+  else if (mapState) mapView.setView(mapState.center, mapState.zoom);
+  else if (points.length) mapView.fitBounds(L.latLngBounds(points.map(point => [point.lat,point.lon])), {padding:[50,50],maxZoom:15});
+  else mapView.setView([30,10], 2);
+  mapFocus = null;
+  if (!points.length) error(byId('map-note'), 'Visits and artworks with a location appear here.');
+  drawPins();
+}
+function closeMapView() {
+  if (!mapView) return;
+  mapState = {center:mapView.getCenter(),zoom:mapView.getZoom()};
+  mapView.remove();
+  mapView = mapLayer = null;
+}
+async function locateOnMap(button) {
+  button.disabled = true;
+  const here = await locateDevice();
+  button.disabled = false;
+  if (!mapView) return;
+  if (!here) {
+    status('Could not find your location. Check that location is on.');
+    return;
+  }
+  mapView.setView([here.lat,here.lon], Math.max(mapView.getZoom(), 15));
+  L.marker([here.lat,here.lon], {icon:pinIcon('', 'pin-here', 18),interactive:false,keyboard:false}).addTo(mapView);
+}
+// Opens a map with a fixed pin in the middle; the map centre becomes the position.
+function pickOnMap(start, done) {
+  const dialog = byId('map-dialog');
+  picked = done;
+  pickedName = null;
+  byId('pick-search').reset();
+  byId('pick-results').hidden = true;
+  dialog.showModal();
+  if (!pickMap) pickMap = baseMap(byId('pick-map'));
+  pickMap.invalidateSize();
+  const fallback = mapPoints().at(-1);
+  if (hasPlace(start)) pickMap.setView([start.lat,start.lon], 18);
+  else if (fallback) pickMap.setView([fallback.lat,fallback.lon], 15);
+  else pickMap.setView([30,10], 2);
+  if (!hasPlace(start)) {
+    const moved = pickMap.getCenter();
+    locateDevice().then(here => {
+      if (here && dialog.open && pickMap.getCenter().equals(moved)) pickMap.setView([here.lat,here.lon], 17);
+    });
+  }
+}
+byId('pick-ok').onclick = () => {
+  const centre = pickMap.getCenter().wrap();
+  const spot = {lat:Number(centre.lat.toFixed(6)),lon:Number(centre.lng.toFixed(6))};
+  const done = picked;
+  picked = null;
+  byId('map-dialog').close();
+  // A search result's name comes along unless the map was moved well away from it.
+  const name = pickedName && distance(spot, pickedName) < 100 ? pickedName.name : '';
+  done?.(spot, name);
+};
+// Place search: your own places first, then OpenStreetMap's Nominatim service.
+// Nominatim's policy allows searches on request only (no search-as-you-type), at most one per second.
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+let pickedName = null, lastSearch = 0;
+const pickResults = byId('pick-results');
+byId('pick-search').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target;
+  const query = form.elements.q.value.trim();
+  if (!query) return;
+  const words = textKey(query).split(/[\s,]+/).filter(Boolean);
+  const own = knownPlaces().filter(place => hasPlace(place) && words.some(word => textKey(place.name).includes(word)))
+    .map(place => ({name:place.name,detail:'Your place',lat:place.lat,lon:place.lon}));
+  const button = form.querySelector('button');
+  button.disabled = true;
+  pickResults.hidden = false;
+  pickResults.innerHTML = '<p class="subtle">Searching…</p>';
+  let found = [], failed = false;
+  try {
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, lastSearch + 1100 - Date.now())));
+    lastSearch = Date.now();
+    const params = new URLSearchParams({q:query,format:'jsonv2',limit:'8','accept-language':navigator.language || 'en'});
+    // Prefer results near what the map shows, without excluding others.
+    if (pickMap.getZoom() >= 6) params.set('viewbox', pickMap.getBounds().toBBoxString());
+    const response = await fetch(`${NOMINATIM}?${params}`);
+    if (!response.ok) throw new Error(`Search failed: ${response.status}`);
+    found = (await response.json()).map(item => {
+      const parts = String(item.display_name || '').split(', ');
+      const name = item.name || parts[0] || query;
+      return {name,detail:parts.filter(part => part !== name).slice(0,4).join(', '),lat:Number(item.lat),lon:Number(item.lon)};
+    }).filter(hasPlace);
+  } catch (failure) {
+    console.error(failure);
+    failed = true;
+  } finally {
+    button.disabled = false;
+  }
+  const results = [...own, ...found];
+  pickResults.innerHTML = results.length ? results.map((item, index) => `<button type="button" data-result="${index}">
+      <span>${escapeHtml(item.name)}</span><span class="subtle">${escapeHtml(item.detail)}</span></button>`).join('')
+    : `<p class="subtle">${failed ? 'Search needs an internet connection. You can still move the map by hand.' : 'Nothing found. Try adding the city.'}</p>`;
+  pickResults.onclick = click => {
+    const item = results[Number(click.target.closest('[data-result]')?.dataset.result)];
+    if (!item) return;
+    pickedName = item;
+    pickMap.setView([item.lat,item.lon], 18);
+    pickResults.hidden = true;
+  };
+};
+function refreshIntake() {
+  const session = groups.find(group => group.id === scope);
+  if (!byId('intake') || !session) return;
+  byId('intake').outerHTML = intake(session);
+  byId('intake-hint').hidden = unsorted(session.id).length > 0;
+  byId('work-empty').textContent = emptyText(session);
+}
+function render() {
+  closeMapView();
+  shownWorks = [];
+  if (view === 'map') {
+    renderMap();
+    return;
+  }
+  const active = groups.find(group => group.id === scope);
+  const gallery = view === 'archive' || active;
+  const title = active?.name || {archive:'Your archive',collection:'Collections',session:'Gallery visits'}[view];
+  const subtitle = active?.type === 'session'
+    ? [active.venue,active.date].filter(Boolean).map(escapeHtml).join(' · ')
+    : view === 'archive' ? 'Art you’ve seen, and what you want to remember.' : '';
+  const action = active ? 'Edit or delete' : view === 'archive' ? '' : `New ${groupName(view)}`;
+  document.querySelectorAll('nav button').forEach(button => {
+    if (button.dataset.view === view) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+  const main = byId('main');
+  main.innerHTML = `${active ? '<button class="back" data-action="back">← All ' + (view === 'session' ? 'visits' : 'collections') + '</button>' : ''}
+    ${leadHtml(escapeHtml(title), subtitle, (gallery ? '' : groupLayoutButton()) + (action ? `<button data-action="group">${action}</button>` : ''), !active)}
+    ${active?.type === 'session' ? intakeButtons(active) + '<h3>Artworks</h3>' : ''}
+    ${view === 'archive' && !active ? backupReminder() + suggestionList() : ''}
+    ${gallery ? `<div class="tools"><input type="search" id="search" aria-label="Search artworks" placeholder="Search titles and descriptions…" value="${escapeHtml(query)}">
+      <span class="sorting"><span class="subtle" id="result-count" aria-live="polite"></span>
+      ${sortControls()}
+      ${layoutButton()}<button type="button" data-action="select">Select</button></span></div>
+      ${view === 'archive' && !active ? filterBar() : ''}
+      <div class="grid" id="work-grid"></div><p class="empty" id="work-empty" hidden></p>
+      ${active?.type === 'session' ? intake(active) : ''}`
+      : groupList()}`;
+  main.setAttribute('aria-busy','false');
+  if (gallery) renderWorks();
+  byId('samples').hidden = !works.some(work => work.sample);
+  updateStorageNote();
+}
+// Photos a visit or collection can use as its cover: artwork photos first, then photos still to sort.
+function coverChoices(group) {
+  const members = works.filter(work => inGroup(work,group)).sort((a,b) => b.added - a.added);
+  const list = members.flatMap(work => workPhotos(work).filter(photo => photo.kind !== 'label'));
+  if (group.type === 'session') list.push(...unsorted(group.id).filter(photo => photo.kind !== 'label'));
+  return list;
+}
+// The chosen cover, or the cover of the most recently added artwork.
+function groupCover(group) {
+  const chosen = photos.get(group.cover);
+  if (chosen && (chosen.session === group.id || works.some(work => work.id === chosen.work && inGroup(work,group)))) return chosen;
+  const latest = works.filter(work => inGroup(work,group)).sort((a,b) => b.added - a.added)
+    .map(work => coverOf(workPhotos(work))).find(Boolean);
+  return latest || (group.type === 'session' ? unsorted(group.id)[0] : undefined);
+}
+// Visits and collections as compact rows (small cover, name, details) instead of big cards.
+let groupRows = remembered('artseen-group-rows') === '1';
+const groupLayoutButton = () => `<button type="button" id="group-layout" data-action="group-layout" aria-pressed="${groupRows}"
+  aria-label="Compact list" title="${groupRows ? 'Show large covers' : 'Compact list'}">${groupRows ? '▦' : '☰'}</button>`;
+function toggleGroupLayout() {
+  groupRows = !groupRows;
+  try { localStorage.setItem('artseen-group-rows', groupRows ? '1' : '0'); } catch {}
+  render();
+}
+function groupList() {
+  const members = new Map(), waitingIn = new Map();
+  const add = (map, key) => map.set(key, (map.get(key) || 0) + 1);
+  for (const work of works) {
+    if (work.session) add(members, work.session);
+    work.collections.forEach(key => add(members, key));
+  }
+  for (const photo of photos.values()) if (photo.session && !photo.work) add(waitingIn, photo.session);
+  const entries = groups.filter(group => group.type === view).sort((a,b) => b.date?.localeCompare(a.date || '') || a.name.localeCompare(b.name));
+  if (!entries.length) return `<p class="empty">Create a ${groupName(view)} to organize your artworks.</p>`;
+  return `<div class="grid${groupRows ? ' group-rows' : ''}">${entries.map(group => {
+    const waiting = group.type === 'session' ? waitingIn.get(group.id) || 0 : 0;
+    const cover = groupCover(group);
+    return `<div class="group-card"><button class="group" data-group="${escapeHtml(group.id)}">
+    ${cover ? `<span class="cover"><img alt="" loading="lazy" ${thumbSrc(cover)}></span>` : groupRows ? '<span class="cover"></span>' : ''}
+    <span class="group-text"><strong>${escapeHtml(group.name)}</strong>
+    <span class="subtle">${[group.venue,group.date,count(members.get(group.id) || 0,'artwork'),
+      waiting && `${waiting} to sort`].filter(Boolean).map(escapeHtml).join(' · ')}</span></span>
+    </button><button class="group-edit" data-edit-group="${escapeHtml(group.id)}" aria-label="Edit or delete ${escapeHtml(group.name)}">Edit</button></div>`;
+  }).join('')}</div>`;
+}
+function navigate(nextView, nextScope = '') {
+  endSelecting(false);
+  mapState = null;
+  intakeOpen = false;
+  view = nextView;
+  scope = nextScope;
+  query = '';
+  selected = [];
+  render();
+}
+// Android's back gesture leaves a visit or section (back to Visits, the first tab) before it closes the app.
+globalThis.artseenBack = () => {
+  if (selecting) endSelecting();
+  else if (scope) navigate(view);
+  else if (view !== 'session') navigate('session');
+  else return false;
+  return true;
+};
+function renderPhotos() {
+  byId('to-visit').hidden = artDraft.photos.length < 2;
+  const cover = coverOf(artDraft.photos);
+  byId('photos').innerHTML = artDraft.photos.map((photo,index) => `<figure class="${photo.kind}">
+    <button type="button" class="photo-preview" data-preview="${index}" aria-label="Enlarge photo ${index + 1}"><img ${thumbSrc(photo)}" alt=""></button>
+    <figcaption>${photo === cover ? 'Cover' : photo.kind === 'label' ? 'Label' : 'Artwork photo'}</figcaption>
+    <div class="row"><button type="button" data-kind="${index}">${photo.kind === 'label' ? 'Not a label' : 'Label'}</button>
+    ${photo.kind === 'art' && photo !== cover ? `<button type="button" data-cover="${index}" aria-label="Use photo ${index + 1} as cover">Set cover</button>` : ''}
+    <button type="button" data-remove="${index}" aria-label="Remove photo ${index + 1}">Remove</button></div>
+    </figure>`).join('');
+  const session = field(artForm,'session').value;
+  const waiting = session ? unsorted(session).filter(photo => !artDraft.photos.some(item => item.id === photo.id)) : [];
+  byId('draft-pool').hidden = !waiting.length;
+  byId('draft-pool-title').textContent = `Add photos from this visit’s photos to sort (${waiting.length})`;
+  byId('draft-pool-photos').innerHTML = waiting.map(photo => `<button type="button" data-add="${escapeHtml(photo.id)}" aria-label="Add photo">
+    <img alt="" loading="lazy" ${thumbSrc(photo)}></button>`).join('');
+  renderPlace();
+}
+// artDraft.place: undefined = not known yet, null = removed by you, otherwise {lat,lon,source}.
+function renderPlace() {
+  const session = groups.find(group => group.id === field(artForm,'session').value);
+  byId('place').innerHTML = placeLine(artDraft, hasPlace(session?.place) ? `📍 Map position from ${escapeHtml(session.name)}` : '');
+}
+// Fills a missing map position from the photos, or from the phone when the photos were just taken.
+function updatePlace(fresh = false) {
+  const session = groups.find(group => group.id === field(artForm,'session').value);
+  if (artDraft.place === undefined || artDraft.place?.source === 'photo') artDraft.place = ownSpot(photoPlace(artDraft.photos), session?.id);
+  suggestName(field(artForm,'placeName'), artDraft.place);
+  if (artDraft.place === undefined && fresh && !hasPlace(session?.place)) artHere(false);
+  else renderPlace();
+}
+function artHere(asked) {
+  const draft = artDraft;
+  useHere(draft, asked, () => draft === artDraft && artDialog.open, renderPlace, field(artForm,'placeName'));
+}
+function openArt(existing, chosen = []) {
+  const active = groups.find(group => group.id === scope);
+  const session = active?.type === 'session' ? active : null;
+  artDraft = existing ? {...existing,photos:workPhotos(existing).map(photo => ({...photo}))} : {
+    id:id(),added:Date.now(),collections:active?.type === 'collection' ? [active.id] : [],
+    session:session?.id || '',photos:chosen.map((photo,index) => ({...photo,kind:photo.kind || 'art'}))
+  };
+  // Artworks saved before locations existed take theirs from their photos.
+  if (artDraft.place === undefined) artDraft.place = strip(ownSpot(photoPlace(artDraft.photos), artDraft.session));
+  else artDraft.place = artDraft.place && strip(artDraft.place);
+  artForm.reset();
+  fillPlaceList();
+  byId('draft-pool').open = false;
+  for (const name of ['title','description','artist']) field(artForm,name).value = artDraft[name] || '';
+  field(artForm,'artistUnknown').checked = !!artDraft.artistUnknown;
+  field(artForm,'artist').disabled = !!artDraft.artistUnknown;
+
+  field(artForm,'placeName').value = existing?.place?.name || '';
+  if (!existing) artDraft.photos.filter(photo => photo.kind === 'label' && photo.text).forEach(photo => addText(photo.text));
+  const sessions = groups.filter(group => group.type === 'session');
+  field(artForm,'session').replaceChildren(new Option('No gallery visit',''),
+    ...sessions.map(group => new Option(group.name,group.id)));
+  field(artForm,'session').value = artDraft.session;
+  byId('session-field').hidden = !sessions.length;
+  const collections = groups.filter(group => group.type === 'collection');
+  byId('collection-field').hidden = !collections.length;
+  byId('collection-options').innerHTML = collections.map(group => `<label class="check">
+    <input type="checkbox" name="collections" value="${escapeHtml(group.id)}" ${artDraft.collections.includes(group.id) ? 'checked' : ''}>
+    ${escapeHtml(group.name)}</label>`).join('');
+  byId('art-heading').textContent = existing ? 'Edit artwork' : 'Add artwork';
+  byId('delete-art').hidden = !existing;
+  byId('ocr-status').textContent = '';
+  error(byId('art-error'));
+  renderPhotos();
+  suggestName(field(artForm,'placeName'), artDraft.place);
+  artDialog.showModal();
+  readLabels();
+}
+function addText(text) {
+  const description = field(artForm,'description');
+  if (textKey(description.value).includes(textKey(text))) return false;
+  description.value = [description.value.trim(), text].filter(Boolean).join('\n\n');
+  const guess = guessLabel(text);
+  const title = field(artForm,'title'), artist = field(artForm,'artist');
+  if (!title.value.trim()) title.value = guess.title || firstLine(text);
+  if (guess.artist && !artist.value.trim() && !field(artForm,'artistUnknown').checked) artist.value = guess.artist;
+  return true;
+}
+// Reads label photos that have no text yet; with again, reads every label photo.
+async function readLabels(again = false) {
+  const draft = artDraft;
+  const note = byId('ocr-status');
+  const labels = draft.photos.filter(photo => photo.kind === 'label' && (again || photo.text === undefined));
+  if (ocrBusy || !labels.length) {
+    if (again && !ocrBusy) note.textContent = 'Mark a photo as a label first.';
+    return;
+  }
+  if (!globalThis.ArtseenNative) {
+    if (again) note.textContent = 'Text recognition works in the Android app.';
+    return;
+  }
+  ocrBusy = true;
+  byId('ocr').disabled = true;
+  let added = 0, failed = 0;
+  try {
+    for (const [index, photo] of labels.entries()) {
+      note.textContent = `Reading label ${index + 1} of ${labels.length}…`;
+      try {
+        photo.text = (await recognize(photo.blob)).trim();
+      } catch (failure) {
+        console.error(failure);
+        failed++;
+        continue;
+      }
+      if (draft !== artDraft || !artDialog.open) return;
+      if (photo.text && addText(photo.text)) added++;
+    }
+    note.textContent = failed ? `Could not read ${count(failed,'label')}.`
+      : added ? `Added text from ${count(added,'label')}.` : 'No new text found.';
+  } finally {
+    ocrBusy = false;
+    byId('ocr').disabled = false;
+  }
+}
+function addPhotos(input) {
+  const files = [...input.files];
+  const fromCamera = input.id === 'camera-files';
+  input.value = '';
+  return importFiles(files, photoTarget, fromCamera);
+}
+// target: 'new' (a new artwork), 'draft' (the open artwork form) or 'pool' (the open visit's photos to sort).
+async function importFiles(files, target, fromCamera = false) {
+  if (!files.length || reading || writing) return;
+  if (target === 'new') {
+    openArt();
+    target = 'draft';
+  }
+  reading = true;
+  if (target === 'draft') setBusy(artForm,true);
+  error(byId('art-error'));
+  const added = [], failed = [];
+  try {
+    for (const file of files) {
+      const img = new Image();
+      img.src = photoUrl(file);
+      try {
+        await img.decode();
+        // Keep photo bytes independent of the picker URI and camera cache.
+        const buffer = await file.arrayBuffer();
+        added.push({id:id(),blob:new Blob([buffer], {type:file.type}),added:Date.now(),work:'',...readExif(buffer)});
+      } catch {
+        failed.push(file.name);
+      } finally {
+        releasePhoto(file);
+      }
+    }
+    const problem = failed.length ? `Could not open ${failed.join(', ')}. Try JPEG, PNG or WebP.` : '';
+    if (target === 'draft') {
+      const session = field(artForm,'session').value;
+      added.forEach(photo => artDraft.photos.push({...photo,kind:'art',session}));
+      renderPhotos();
+      updatePlace(added.length > 0 && (fromCamera || added.some(photo => Date.now() - photo.taken < RECENT_MS)));
+      error(byId('art-error'), problem);
+    } else {
+      const session = scope;
+      const list = added.map(photo => ({...photo,kind:'art',session}));
+      const fresh = new Set(list.map(photo => photo.id));
+      assignBatches([...unsorted(session), ...list].sort(byTime), fresh);
+      await savePhotos(list);
+      intakeOpen = true;
+      refreshIntake();
+      byId('intake')?.scrollIntoView({behavior:'smooth',block:'start'});
+      status(problem || `Added ${count(list.length,'photo')}`);
+    }
+  } catch (failure) {
+    console.error(failure);
+    status('Could not save the photos. Check available storage and try again.');
+  } finally {
+    reading = false;
+    if (target === 'draft') setBusy(artForm,false);
+  }
+  if (target === 'draft') readLabels();
+}
+function setBusy(form,busy) {
+  form.querySelectorAll('button').forEach(button => {button.disabled = busy || (button.id === 'ocr' && ocrBusy);});
+}
+async function write(form, target, save) {
+  if (reading || writing) return;
+  writing = true;
+  setBusy(form,true);
+  error(target);
+  try { await save(); }
+  catch (failure) {
+    console.error(failure);
+    error(target,'Could not save your changes. Check available browser storage and try again.');
+  } finally {
+    writing = false;
+    setBusy(form,false);
+  }
+}
+artForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const splitting = splitAfterSave;
+  splitAfterSave = false;
+  const data = new FormData(artForm);
+  const {photos:draft, ...rest} = artDraft;
+  const artistUnknown = data.get('artistUnknown') === 'on';
+  const item = {...rest,sample:false,title:data.get('title').trim(),description:data.get('description').trim(),
+    artist:artistUnknown ? '' : (field(artForm,'artist').value.trim()),artistUnknown,
+    session:data.get('session'),collections:data.getAll('collections'),photos:draft.map(photo => photo.id)};
+  delete item.locating;
+  const placeName = data.get('placeName').trim();
+  item.place = hasPlace(artDraft.place) || placeName ? {...strip(artDraft.place),...(placeName && {name:placeName})} : null;
+  if (!draft.length && !item.title && !item.description) {
+    error(byId('art-error'),'Add a photo, title or description to save this artwork.');
+    return;
+  }
+  const linked = draft.map(photo => ({...photo,work:item.id,session:item.session}));
+  const before = works.find(work => work.id === item.id);
+  const dropped = before ? workPhotos(before).filter(photo => !item.photos.includes(photo.id)) : [];
+  // Photos removed from a session artwork go back to that session's photos to sort.
+  const returned = dropped.filter(photo => groups.some(group => group.id === photo.session)).map(photo => ({...photo,work:''}));
+  const deleted = dropped.filter(photo => !returned.some(entry => entry.id === photo.id));
+  write(artForm,byId('art-error'),async () => {
+    await commit(['works','photos'],tx => {
+      tx.objectStore('works').put(item);
+      [...linked,...returned].forEach(photo => tx.objectStore('photos').put(photo));
+      deleted.forEach(photo => tx.objectStore('photos').delete(photo.id));
+    });
+    [...linked,...returned].forEach(photo => photos.set(photo.id, photo));
+    deleted.forEach(photo => {
+      photos.delete(photo.id);
+      releasePhoto(photo.blob);
+    });
+    replace(works,item);
+    if (splitting) returnTo = '';
+    artDialog.close();
+    render();
+    if (splitting) openSplit(item);
+    else status('Artwork saved');
+  });
+});
+const renderGroupPlace = () => {
+  byId('group-place').innerHTML = placeLine(groupDraft);
+  renderArtPlaces();
+};
+// Your ticks, kept while the visit form is open: artwork id → use the visit's place.
+let artPlaceTicks = new Map();
+const ownPlaced = visitId => works.filter(work => work.session === visitId && (hasPlace(work.place) || work.place?.name));
+function renderArtPlaces() {
+  const list = groupDraft.type === 'session' ? ownPlaced(groupDraft.id) : [];
+  byId('art-places').hidden = !list.length;
+  if (!list.length) return;
+  byId('art-places-title').textContent = `${count(list.length,'artwork has','artworks have')} their own location`;
+  byId('art-places-list').innerHTML = list.map(work => {
+    const metres = hasPlace(work.place) && hasPlace(groupDraft.place) ? distance(work.place, groupDraft.place) : null;
+    const ticked = artPlaceTicks.get(work.id) ?? (metres === null || metres <= 500);
+    const where = [work.place?.name, metres !== null ? `${formatDistance(metres)} from the visit` : hasPlace(work.place) ? coords(work.place) : '']
+      .filter(Boolean).join(' · ');
+    return `<label class="check"><input type="checkbox" data-art-place="${escapeHtml(work.id)}" ${ticked ? 'checked' : ''}>
+      <span>${escapeHtml(work.title || 'Untitled')} <span class="subtle">· ${escapeHtml(where)}</span></span></label>`;
+  }).join('');
+}
+byId('art-places-list').onchange = event => {
+  const key = event.target.dataset.artPlace;
+  if (key) artPlaceTicks.set(key, event.target.checked);
+};
+function groupHere(asked) {
+  const draft = groupDraft;
+  useHere(draft, asked, () => draft === groupDraft && groupDialog.open, renderGroupPlace, field(groupForm,'venue'));
+}
+// preset: a new visit for existing artworks or shared photos {name,venue,date,place,move:{works} or {files}}.
+let groupMove = null;
+function renderCoverOptions() {
+  const choices = coverChoices(groupDraft);
+  const current = groupCover(groupDraft);
+  byId('cover-field').hidden = choices.length < 2;
+  byId('cover-options').innerHTML = choices.map(photo => `<button type="button" data-cover-photo="${escapeHtml(photo.id)}"
+    aria-pressed="${photo === current}" aria-label="Use this photo as the cover"><img alt="" loading="lazy" ${thumbSrc(photo)}></button>`).join('');
+}
+byId('cover-options').onclick = event => {
+  const key = event.target.closest('[data-cover-photo]')?.dataset.coverPhoto;
+  if (!key || writing) return;
+  groupDraft.cover = key;
+  renderCoverOptions();
+};
+function openGroup(existing, preset = null) {
+  artPlaceTicks = new Map();
+  byId('art-places').open = false;
+  byId('art-places').hidden = true;
+  groupMove = preset?.move || null;
+  groupDraft = existing ? {...existing} : preset ? {id:id(),type:'session',place:preset.place} : {id:id(),type:view};
+  // Visits saved before they had a position take one from their photos.
+  if (groupDraft.type === 'session' && groupDraft.place === undefined && existing) {
+    groupDraft.place = strip(photoPlace([...photos.values()].filter(photo => photo.session === existing.id)));
+  }
+  groupForm.reset();
+  fillPlaceList();
+  for (const name of ['name','date','venue']) field(groupForm,name).value = groupDraft[name] || '';
+  if (!existing) field(groupForm,'date').value = localDate(Date.now());
+  if (preset) for (const name of ['name','date','venue']) if (preset[name]) field(groupForm,name).value = preset[name];
+  const label = groupName(groupDraft.type);
+  byId('group-heading').textContent = `${existing ? 'Edit' : 'New'} ${label}`;
+  byId('session-details').hidden = groupDraft.type !== 'session';
+  byId('group-place').hidden = groupDraft.type !== 'session';
+  byId('delete-group').hidden = !existing;
+  byId('merge-group').hidden = !existing || existing.type !== 'session';
+  byId('delete-panel').hidden = true;
+  error(byId('group-error'));
+  if (groupDraft.type === 'session') renderGroupPlace();
+  renderCoverOptions();
+  groupDialog.showModal();
+  // A new visit is usually started on the spot (but not one made from older photos).
+  if (groupDraft.type === 'session' && !existing && !preset) groupHere(false);
+}
+groupForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const name = field(groupForm,'name').value.trim();
+  if (!name) {error(byId('group-error'),'Enter a name.');return;}
+  const item = {...groupDraft,name};
+  delete item.locating;
+  if (item.type === 'session') {
+    item.venue = field(groupForm,'venue').value.trim();
+    item.date = field(groupForm,'date').value;
+    item.place = strip(groupDraft.place) || null;
+  }
+  const inherit = item.type === 'session' ? ownPlaced(item.id).filter(work =>
+    byId('art-places-list').querySelector(`[data-art-place="${CSS.escape(work.id)}"]`)?.checked).map(work => ({...work,place:null})) : [];
+  // Editing from the list stays on the list; a new group (or one edited from inside) opens.
+  const stay = !scope && view === item.type && groups.some(group => group.id === item.id);
+  const move = item.type === 'session' && !groups.some(group => group.id === item.id) ? groupMove : null;
+  write(groupForm,byId('group-error'),async () => {
+    await commit(['groups','works'],tx => {
+      tx.objectStore('groups').put(item);
+      inherit.forEach(work => tx.objectStore('works').put(work));
+    });
+    replace(groups,item);
+    inherit.forEach(work => replace(works,work));
+    if (move?.works) await joinVisit(item.id, move.works);
+    groupDialog.close();
+    navigate(item.type,stay ? '' : item.id);
+    // Runs once this save has finished, so the import is not blocked by it.
+    if (move?.files) setTimeout(() => importFiles(move.files, 'pool'));
+    status(move?.works ? `Added ${count(move.works.length,'artwork')} to ${visitLabel(item)}`
+      : inherit.length ? `Saved; ${count(inherit.length,'artwork')} now ${inherit.length === 1 ? 'uses' : 'use'} the visit’s place` : 'Details saved');
+  });
+});
+// ---------- Choosing a visit: one chooser wherever things move into a visit ----------
+let pickerResolve = null;
+const visitSpot = group => hasPlace(group.place) ? group.place : photoPlace([...photos.values()].filter(photo => photo.session === group.id));
+// Resolves with a visit id, 'new', 'none' (no visit) or null (closed). Same-day and nearby visits come first.
+function pickVisit({title, exclude = '', date = '', spot, allowNew = true, allowNone = false}) {
+  const choices = groups.filter(group => group.type === 'session' && group.id !== exclude).map(group => {
+    const where = visitSpot(group);
+    const sameDay = !!date && group.date === date;
+    const near = hasPlace(spot) && hasPlace(where) && distance(spot, where) <= 1000;
+    return {group,sameDay,near,rank:(sameDay ? 2 : 0) + (near ? 1 : 0)};
+  }).sort((a, b) => b.rank - a.rank || (b.group.date || '').localeCompare(a.group.date || ''));
+  if (!choices.length && allowNew && !allowNone) return Promise.resolve('new');
+  byId('picker-heading').textContent = title;
+  byId('picker-options').innerHTML = choices.map(({group, sameDay, near}) => {
+    const cover = groupCover(group);
+    const tag = sameDay && near ? 'Same day, nearby' : sameDay ? 'Same day' : near ? 'Nearby' : '';
+    return `<button type="button" class="visit-choice" data-pick-visit="${escapeHtml(group.id)}">
+      ${cover ? `<img alt="" ${thumbSrc(cover)}>` : '<span class="no-cover"></span>'}
+      <span><strong>${escapeHtml(group.name)}</strong>${tag ? `<em>${tag}</em>` : ''}</span>
+      <span class="subtle">${[group.venue,group.date && shortDate(group.date),count(works.filter(work => work.session === group.id).length,'artwork')]
+        .filter(Boolean).map(escapeHtml).join(' · ')}</span></button>`;
+  }).join('')
+    + (allowNew ? `<button type="button" data-pick-visit="new" class="${choices.some(choice => choice.rank) ? '' : 'primary'}">＋ New visit</button>` : '')
+    + (allowNone ? '<button type="button" data-pick-visit="none">No visit</button>' : '');
+  if (!choices.length && !allowNew && !allowNone) byId('picker-options').innerHTML = '<p class="subtle">There is no other visit yet.</p>';
+  visitPicker.showModal();
+  return new Promise(resolve => {pickerResolve = resolve;});
+}
+function finishPick(value) {
+  const resolve = pickerResolve;
+  pickerResolve = null;
+  visitPicker.close();
+  resolve?.(value);
+}
+byId('picker-options').onclick = event => {
+  const value = event.target.closest('[data-pick-visit]')?.dataset.pickVisit;
+  if (value) finishPick(value);
+};
+visitPicker.addEventListener('close', () => finishPick(null));
+// Runs a change outside a form, with the usual busy guard and error message.
+async function act(save, failure = 'Could not save the change.') {
+  if (reading || writing) return;
+  writing = true;
+  try { await save(); }
+  catch (problem) {
+    console.error(problem);
+    status(failure);
+  } finally {
+    writing = false;
+  }
+}
+const visitLabel = visit => `“${visit.name}”${visit.date ? ` (${shortDate(visit.date)})` : ''}`;
+// In the form, Split saves your edits first, then opens the split screen for the saved artwork.
+let splitAfterSave = false;
+byId('to-visit').onclick = () => {
+  if (reading || writing || artDraft.photos.length < 2) return;
+  splitAfterSave = true;
+  artForm.requestSubmit();
+};
+// ---------- Splitting one artwork's photos into several artworks ----------
+let split = null;
+const splitReading = new Set();
+// A new artwork starts at each artwork photo, except detail shots within 10 s of the previous photo.
+// Labels join the artwork before them, or the one after them if the first photo is a label.
+function initialStarts(list) {
+  const labelFirst = list[0]?.kind === 'label';
+  let hasArt = false;
+  return list.map((photo, index) => {
+    const prev = list[index - 1];
+    const quick = prev?.taken && photo.taken && photo.taken - prev.taken <= 10000;
+    const label = photo.kind === 'label';
+    const start = index === 0 || (hasArt && (label ? labelFirst : !quick));
+    if (start) hasArt = false;
+    hasArt ||= photo.kind !== 'label';
+    return start;
+  });
+}
+function splitRows() {
+  const rows = [];
+  split.photos.forEach((photo, index) => {
+    if (split.starts[index]) rows.push([]);
+    rows.at(-1).push({photo,index});
+  });
+  return rows;
+}
+const rowLabelText = row => row.map(({photo}) => photo).filter(photo => photo.kind === 'label' && photo.text).map(photo => photo.text.trim());
+// The box whose label matches the artwork's title or artist keeps the artwork's details; otherwise the first box.
+function keeperRow(rows) {
+  const {work} = split;
+  const index = rows.findIndex(row => rowLabelText(row).some(text => {
+    const guess = guessLabel(text);
+    return (work.title && guess.title && textKey(guess.title) === textKey(work.title))
+      || (work.artist && guess.artist && textKey(guess.artist) === textKey(work.artist));
+  }));
+  return Math.max(0, index);
+}
+function rowPreview(row, keeper) {
+  if (keeper) return `Keeps: ${[split.work.title || 'Untitled', artistOf(split.work)].filter(Boolean).join(' · ')}`;
+  if (row.some(({photo}) => splitReading.has(photo.id))) return 'Reading label…';
+  const guess = guessLabel(rowLabelText(row)[0]);
+  const name = [guess.artist, guess.title].filter(Boolean).join(' · ');
+  return name ? `From label: ${name}` : 'Untitled';
+}
+function renderSplit() {
+  const rows = splitRows(), keeper = keeperRow(rows);
+  byId('split-rows').innerHTML = rows.map((row, r) => `<div class="batch">
+    <div class="batch-head"><strong>Artwork ${r + 1}</strong><span class="subtle">${escapeHtml(rowPreview(row, r === keeper))}</span></div>
+    <div class="split-photos">${row.map(({photo, index}, position) => `<figure>
+      <button type="button" class="split-thumb" data-split-at="${index}" ${index === 0 ? 'disabled' : ''}
+        aria-label="${index === 0 ? 'First photo' : position === 0 ? 'Join to the artwork above' : 'Start a new artwork from this photo'}">
+        <img alt="" ${thumbSrc(photo)}>${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>
+      <figcaption>${index === 0 ? '' : position === 0 ? 'Tap: join above' : 'Tap: new artwork'}</figcaption>
+      <button type="button" class="link" data-split-kind="${index}">${photo.kind === 'label' ? 'Not a label' : 'Mark as label'}</button>
+      </figure>`).join('')}</div></div>`).join('');
+  const visit = groups.find(group => group.id === split.visit);
+  byId('split-visit').innerHTML = `All go to: <strong>${split.visit === 'new' ? 'a new visit' : visit ? escapeHtml(visitLabel(visit)) : 'no visit'}</strong>
+    · <button type="button" class="link" data-split-visit="1">Change</button>`;
+  byId('split-ok').textContent = rows.length > 1 ? `Split into ${rows.length} artworks` : 'Split';
+  byId('split-ok').disabled = rows.length < 2;
+  byId('split-note').textContent = rows.length > 1 ? '' : 'Tap a photo to start a second artwork.';
+}
+function openSplit(work) {
+  const list = workPhotos(work).map(photo => ({...photo})).sort(byTime);
+  if (list.length < 2) return;
+  split = {work,photos:list,starts:initialStarts(list),visit:work.session || ''};
+  renderSplit();
+  splitDialog.showModal();
+}
+byId('split-rows').onclick = async event => {
+  const button = event.target.closest('button');
+  if (!button || !split) return;
+  if (button.dataset.splitAt) {
+    const index = Number(button.dataset.splitAt);
+    if (index > 0) split.starts[index] = !split.starts[index];
+    renderSplit();
+  }
+  if (button.dataset.splitKind) {
+    const photo = split.photos[Number(button.dataset.splitKind)];
+    photo.kind = photo.kind === 'label' ? 'art' : 'label';
+    renderSplit();
+    if (photo.kind === 'label' && photo.text === undefined && globalThis.ArtseenNative) {
+      const current = split;
+      splitReading.add(photo.id);
+      renderSplit();
+      try { photo.text = (await recognize(photo.blob)).trim(); }
+      catch (failure) { console.error(failure); }
+      splitReading.delete(photo.id);
+      if (split === current && splitDialog.open) renderSplit();
+    }
+  }
+};
+byId('split-visit').onclick = async event => {
+  if (!event.target.closest('[data-split-visit]') || !split) return;
+  const current = split;
+  const times = current.photos.map(photo => photo.taken).filter(Boolean);
+  const choice = await pickVisit({title:'Put the split artworks into which visit?',date:times.length ? localDate(Math.min(...times)) : '',
+    spot:strip(photoPlace(current.photos)) || strip(current.work.place),allowNone:true});
+  if (!choice || split !== current) return;
+  current.visit = choice === 'none' ? '' : choice;
+  renderSplit();
+};
+byId('split-ok').onclick = () => {
+  if (!split) return;
+  const {work, visit} = split;
+  const rows = splitRows(), keeper = keeperRow(rows);
+  if (rows.length < 2) return;
+  const session = visit === 'new' ? work.session : visit;
+  const made = rows.map((row, r) => {
+    const list = row.map(({photo}) => photo);
+    const ordered = [...list.filter(photo => photo.kind !== 'label'), ...list.filter(photo => photo.kind === 'label')];
+    const texts = rowLabelText(row), guess = guessLabel(texts[0]);
+    const item = r === keeper ? {...work} : {id:id(),sample:false,title:guess.title || '',artist:guess.artist || '',artistUnknown:false,
+      description:texts.join('\n\n'),collections:[...work.collections],added:work.added - r,
+      ...((strip(ownSpot(photoPlace(ordered), session)) || work.place) && {place:strip(ownSpot(photoPlace(ordered), session)) || work.place})};
+    item.photos = ordered.map(photo => photo.id);
+    item.session = session;
+    return [item, ordered.map(photo => ({...photo,work:item.id,session}))];
+  });
+  act(async () => {
+    await commit(['works','photos'], tx => made.forEach(([item, list]) => {
+      tx.objectStore('works').put(item);
+      list.forEach(photo => tx.objectStore('photos').put(photo));
+    }));
+    made.forEach(([item, list]) => {
+      replace(works, item);
+      list.forEach(photo => photos.set(photo.id, photo));
+    });
+    split = null;
+    splitDialog.close();
+    render();
+    status(`Split into ${count(made.length,'artwork')}`);
+    if (visit === 'new') {
+      const spot = strip(photoPlace(made.flatMap(([, list]) => list)));
+      const times = made.flatMap(([, list]) => list).map(photo => photo.taken).filter(Boolean);
+      const venue = work.place?.name || (hasPlace(spot) && nearestPlace(spot)?.name) || '';
+      openGroup(null, {name:venue || (times.length ? `Gallery visit, ${shortDate(Math.min(...times))}` : 'Gallery visit'),venue,
+        date:times.length ? localDate(Math.min(...times)) : '',place:spot,move:{works:made.map(([item]) => item.id)}});
+    }
+  }, 'Could not split the artwork.');
+};
+splitDialog.addEventListener('close', () => {split = null;});
+// ---------- Photos shared from another app (Google Photos, a gallery, Files) ----------
+// The Android app copies them and serves them at /shared/<name>; it calls artseenShared() when they are ready.
+let sharedFiles = [];
+globalThis.artseenShared = async () => {
+  if (!db || !globalThis.ArtseenNative?.takeShared) return;
+  const names = JSON.parse(globalThis.ArtseenNative.takeShared() || '[]');
+  if (!names.length) return;
+  const files = (await Promise.all(names.map(async name => {
+    try {
+      const response = await fetch(`/shared/${encodeURIComponent(name)}`);
+      if (!response.ok) throw new Error(`${response.status}`);
+      const blob = await response.blob();
+      return new File([blob], name, {type:blob.type || 'image/jpeg'});
+    } catch (failure) {
+      console.error(failure);
+      return null;
+    }
+  }))).filter(Boolean);
+  if (!files.length) return;
+  // In the middle of editing an artwork: the photos join it.
+  if (artDialog.open) {
+    importFiles(files, 'draft');
+    status(`Added ${count(files.length,'shared photo')} to this artwork`);
+    return;
+  }
+  sharedFiles = files;
+  byId('share-heading').textContent = `${count(files.length,'photo')} from another app`;
+  if (!shareMenu.open) shareMenu.showModal();
+};
+byId('share-options').onclick = async event => {
+  const to = event.target.closest('[data-share-to]')?.dataset.shareTo;
+  const files = sharedFiles;
+  if (!to || !files.length) return;
+  sharedFiles = [];
+  shareMenu.close();
+  if (to === 'new') {
+    importFiles(files, 'new');
+    return;
+  }
+  const info = await Promise.all(files.map(async file => readExif(await file.arrayBuffer())));
+  const times = info.map(item => item.taken).filter(Boolean);
+  const date = times.length ? localDate(Math.min(...times)) : localDate(Date.now());
+  const place = strip(photoPlace(info));
+  const choice = await pickVisit({title:`Put ${count(files.length,'photo')} into which visit?`,date,spot:place});
+  if (!choice) {
+    sharedFiles = files;
+    shareMenu.showModal();
+    return;
+  }
+  if (choice === 'new') {
+    const venue = (hasPlace(place) && nearestPlace(place)?.name) || '';
+    openGroup(null, {name:venue || `Gallery visit, ${shortDate(times.length ? Math.min(...times) : Date.now())}`,venue,date,place,move:{files}});
+    return;
+  }
+  navigate('session', choice);
+  importFiles(files, 'pool');
+};
+// Merging: everything in one visit moves into another, and the empty visit is removed.
+async function mergeVisits(from, to) {
+  const movedWorks = works.filter(work => work.session === from.id).map(work => ({...work,session:to.id}));
+  const movedPhotos = [...photos.values()].filter(photo => photo.session === from.id).map(photo => ({...photo,session:to.id}));
+  const target = {...to,venue:to.venue || from.venue || '',date:to.date || from.date || '',
+    place:hasPlace(to.place) ? to.place : hasPlace(from.place) ? from.place : to.place ?? null};
+  await commit(['works','photos','groups'], tx => {
+    movedWorks.forEach(work => tx.objectStore('works').put(work));
+    movedPhotos.forEach(photo => tx.objectStore('photos').put(photo));
+    tx.objectStore('groups').put(target);
+    tx.objectStore('groups').delete(from.id);
+  });
+  movedWorks.forEach(work => replace(works, work));
+  movedPhotos.forEach(photo => photos.set(photo.id, photo));
+  replace(groups, target);
+  groups = groups.filter(group => group.id !== from.id);
+}
+byId('merge-group').onclick = async () => {
+  const from = groups.find(group => group.id === groupDraft.id);
+  if (!from || writing) return;
+  const members = works.filter(work => work.session === from.id).length, waiting = unsorted(from.id).length;
+  const choice = await pickVisit({title:`Merge “${from.name}” into which visit?`,exclude:from.id,date:from.date,spot:visitSpot(from),allowNew:false});
+  const to = groups.find(group => group.id === choice);
+  if (!to) return;
+  const what = [members && count(members,'artwork'), waiting && count(waiting,'photo') + ' to sort'].filter(Boolean).join(' and ') || 'nothing';
+  if (!confirm(`Move ${what} from “${from.name}” into ${visitLabel(to)}, then remove “${from.name}”?`)) return;
+  write(groupForm, byId('group-error'), async () => {
+    await mergeVisits(from, to);
+    groupDialog.close();
+    navigate('session', to.id);
+    status(`Merged “${from.name}” into ${visitLabel(to)}`);
+  });
+};
+// ---------- Suggested visits: loose artworks from the same day and place ----------
+const NEAR_M = 300;
+let dismissed = new Set();
+const workTime = work => coverOf(workPhotos(work))?.taken || work.added;
+const workSpot = work => hasPlace(work.place) ? work.place : work.place === null ? undefined : photoPlace(workPhotos(work));
+// Groups artworks outside any visit by day, then joins those within NEAR_M of one another.
+function visitSuggestions() {
+  const byDay = new Map();
+  for (const work of works) {
+    if (work.sample || sessionOf(work) || !hasPlace(workSpot(work))) continue;
+    const day = localDate(workTime(work));
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(work);
+  }
+  const found = [];
+  for (const [day, list] of byDay) {
+    const left = [...list];
+    while (left.length) {
+      const cluster = [left.shift()];
+      for (let i = 0; i < cluster.length; i++) {
+        for (let j = left.length - 1; j >= 0; j--) {
+          if (distance(workSpot(cluster[i]), workSpot(left[j])) <= NEAR_M) cluster.push(...left.splice(j, 1));
+        }
+      }
+      const key = cluster.map(work => work.id).sort().join(',');
+      if (cluster.length >= 2 && !dismissed.has(key)) found.push({day,works:cluster,key});
+    }
+  }
+  return found.sort((a, b) => b.day.localeCompare(a.day));
+}
+function suggestionDetails(cluster) {
+  const spots = cluster.works.map(workSpot);
+  const place = {lat:Number((spots.reduce((sum, spot) => sum + spot.lat, 0) / spots.length).toFixed(6)),
+    lon:Number((spots.reduce((sum, spot) => sum + spot.lon, 0) / spots.length).toFixed(6)),source:'photo'};
+  const names = cluster.works.map(work => work.place?.name).filter(Boolean);
+  const venue = names.find(name => names.filter(other => textKey(other) === textKey(name)).length * 2 >= names.length)
+    || nearestPlace(place)?.name || '';
+  return {place,venue};
+}
+function suggestionList() {
+  const list = visitSuggestions().slice(0, 3);
+  if (!list.length) return '';
+  return `<div class="suggestions">${list.map(cluster => {
+    const {venue} = suggestionDetails(cluster);
+    return `<div class="suggestion"><p>${count(cluster.works.length,'artwork')} near each other on
+      ${escapeHtml(shortDate(workTime(cluster.works[0])))}${venue ? ` (near ${escapeHtml(venue)})` : ''}. Were they one visit?</p>
+      <button class="primary" data-suggest="${escapeHtml(cluster.key)}">Make a gallery visit</button>
+      <button data-dismiss="${escapeHtml(cluster.key)}">Not now</button></div>`;
+  }).join('')}</div>`;
+}
+async function suggestVisit(key) {
+  const cluster = visitSuggestions().find(item => item.key === key);
+  if (!cluster || writing) return;
+  const {place, venue} = suggestionDetails(cluster);
+  const keys = cluster.works.map(work => work.id);
+  const choice = await pickVisit({title:`Put these ${count(keys.length,'artwork')} into which visit?`,date:cluster.day,spot:place});
+  if (!choice) return;
+  if (choice === 'new') {
+    openGroup(null, {name:venue || `Gallery visit, ${shortDate(workTime(cluster.works[0]))}`,venue,date:cluster.day,place,move:{works:keys}});
+    return;
+  }
+  const visit = groups.find(group => group.id === choice);
+  act(async () => {
+    await joinVisit(visit.id, keys);
+    navigate('session', visit.id);
+    status(`Added ${count(keys.length,'artwork')} to ${visitLabel(visit)}`);
+  });
+}
+async function dismissSuggestion(key) {
+  dismissed.add(key);
+  render();
+  try {
+    await commit(['settings'], tx => tx.objectStore('settings').put({id:'dismissed-visits',keys:[...dismissed]}));
+  } catch (failure) {
+    console.error(failure);
+  }
+}
+// Puts finished artworks (and their photos) into a visit, or into no visit with ''.
+async function joinVisit(visitId, keys) {
+  const list = works.filter(work => keys.includes(work.id)).map(work => ({...work,session:visitId}));
+  const moved = list.flatMap(work => workPhotos(work)).map(photo => ({...photo,session:visitId}));
+  await commit(['works','photos'], tx => {
+    list.forEach(work => tx.objectStore('works').put(work));
+    moved.forEach(photo => tx.objectStore('photos').put(photo));
+  });
+  list.forEach(work => replace(works, work));
+  moved.forEach(photo => photos.set(photo.id, photo));
+}
+function forget(list) {
+  list.forEach(photo => {
+    photos.delete(photo.id);
+    releasePhoto(photo.blob);
+    if (hasThumb(photo)) releasePhoto(photo.thumb);
+  });
+}
+const viewDialog = byId('view-dialog');
+function openView(work) {
+  viewing = work;
+  const list = workPhotos(work);
+  const cover = coverOf(list);
+  viewList = cover ? [cover, ...list.filter(photo => photo !== cover)] : [];
+  const session = sessionOf(work);
+  const collections = groups.filter(group => group.type === 'collection' && work.collections.includes(group.id));
+  const place = placeOf(work);
+  const time = cover?.taken;
+  byId('view-heading').textContent = work.title || 'Untitled';
+  byId('view-body').innerHTML = `${cover ? `<button type="button" class="view-cover" data-photo="0" aria-label="Enlarge photo">
+      <img src="${photoUrl(cover.blob)}" alt=""></button>` : ''}
+    ${viewList.length > 1 ? `<div class="pool">${viewList.slice(1).map((photo, index) => `<button type="button" data-photo="${index + 1}" aria-label="Enlarge photo ${index + 2}">
+      <img alt="" loading="lazy" ${thumbSrc(photo)}>${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>`).join('')}</div>` : ''}
+    ${viewList.length > 1 ? '<div class="row"><button type="button" data-split="1">Split into separate artworks…</button></div>' : ''}
+    ${cover && globalThis.ArtseenNative ? `<div class="row"><button type="button" data-share="1">Share</button>
+      <button type="button" data-search="1">Search the web for this artwork</button></div>` : ''}
+    ${work.description ? `<p class="view-text">${escapeHtml(work.description)}</p>` : '<p class="subtle">No description yet.</p>'}
+    <dl class="meta">
+      <dt>Artist</dt><dd>${artistOf(work) ? escapeHtml(artistOf(work)) : '<span class="subtle">Not filled in</span>'}</dd>
+      ${place ? `<dt>Place</dt><dd>${escapeHtml(place.name)}${place.name && place.spot ? ' · ' : ''}${place.spot ? `<button type="button" class="link" data-map="1">${place.name ? 'show on map' : coords(place.spot)}</button>` : ''}</dd>` : ''}
+      <dt>Gallery visit</dt><dd>${session ? `<button type="button" class="link" data-visit="${escapeHtml(session.id)}">${escapeHtml(session.name)}</button> · ` : '<span class="subtle">None</span> · '}
+        <button type="button" class="link" data-change-visit="1">${session ? 'Change' : 'Add to a visit'}</button></dd>
+      ${collections.length ? `<dt>Collections</dt><dd>${collections.map(group => escapeHtml(group.name)).join(', ')}</dd>` : ''}
+      ${time ? `<dt>Photographed</dt><dd>${escapeHtml(new Date(time).toLocaleString())}</dd>` : ''}
+    </dl>`;
+  byId('visit-cover').hidden = !session || !cover || groupCover(session) === cover;
+  const position = shownWorks.indexOf(work.id);
+  byId('view-stepper').hidden = position < 0 || shownWorks.length < 2;
+  byId('view-position').textContent = position < 0 ? '' : `${position + 1} of ${shownWorks.length}`;
+  byId('view-stepper').querySelector('[data-step="-1"]').disabled = position <= 0;
+  byId('view-stepper').querySelector('[data-step="1"]').disabled = position >= shownWorks.length - 1;
+  if (!viewDialog.open) viewDialog.showModal();
+}
+// Next or previous artwork in the list the view was opened from (a visit, the archive, search results).
+function stepArtwork(step) {
+  const next = works.find(work => work.id === shownWorks[shownWorks.indexOf(viewing?.id) + step]);
+  if (!next) return;
+  openView(next);
+  byId('view-body').scrollTop = 0;
+  viewDialog.scrollTop = 0;
+  animateSwipe(byId('view-body'), step);
+}
+byId('view-stepper').onclick = event => {
+  const step = Number(event.target.closest('[data-step]')?.dataset.step);
+  if (step) stepArtwork(step);
+};
+let viewTouch = null;
+byId('view-body').addEventListener('touchstart', event => {
+  const touch = event.touches[0];
+  viewTouch = event.touches.length === 1 ? {x:touch.clientX,y:touch.clientY,time:Date.now()} : null;
+}, {passive:true});
+byId('view-body').addEventListener('touchend', event => {
+  const touch = event.changedTouches[0];
+  if (!viewTouch || !touch) return;
+  const step = swipeDirection(touch.clientX - viewTouch.x, touch.clientY - viewTouch.y, Date.now() - viewTouch.time);
+  viewTouch = null;
+  if (step) stepArtwork(step);
+}, {passive:true});
+async function changeVisit(work) {
+  const choice = await pickVisit({title:`Move “${work.title || 'Untitled'}” to which visit?`,exclude:work.session,
+    date:localDate(workTime(work)),spot:workSpot(work),allowNone:!!work.session});
+  if (!choice) return;
+  if (choice === 'new') {
+    const spot = strip(workSpot(work));
+    const venue = work.place?.name || (hasPlace(spot) && nearestPlace(spot)?.name) || '';
+    viewDialog.close();
+    openGroup(null, {name:venue || `Gallery visit, ${shortDate(workTime(work))}`,venue,date:localDate(workTime(work)),place:spot,
+      move:{works:[work.id]}});
+    return;
+  }
+  const visit = groups.find(group => group.id === choice);
+  act(async () => {
+    await joinVisit(visit?.id || '', [work.id]);
+    render();
+    openView(works.find(item => item.id === work.id));
+    status(visit ? `Moved to ${visitLabel(visit)}` : 'Removed from its visit');
+  });
+}
+byId('visit-cover').onclick = async () => {
+  const session = sessionOf(viewing);
+  const cover = viewList[0];
+  if (!session || !cover || writing) return;
+  writing = true;
+  try {
+    const item = {...session,cover:cover.id};
+    await commit(['groups'], tx => tx.objectStore('groups').put(item));
+    replace(groups,item);
+    byId('visit-cover').hidden = true;
+    status(`Cover of ${session.name} changed`);
+  } catch (failure) {
+    console.error(failure);
+    status('Could not change the cover.');
+  } finally {
+    writing = false;
+  }
+};
+// ---------- Enlarged photo: pinch, drag, double-tap and wheel zoom ----------
+const MAX_ZOOM = 6;
+const zoom = {scale:1,x:0,y:0,pointers:new Map(),gesture:null,lastTap:null};
+let shownPhoto = null;
+// list: the photos you can swipe through (an artwork's photos); index: the one shown.
+let photoList = [], photoIndex = 0, photoAlt = '';
+function showPhoto(list, index, alt, direction = 0) {
+  photoList = list;
+  photoIndex = index;
+  photoAlt = alt;
+  shownPhoto = list[index];
+  const image = byId('full-photo');
+  image.src = photoUrl(shownPhoto.blob);
+  image.alt = `${alt}, photo ${index + 1} of ${list.length}`;
+  setZoom(1, 0, 0);
+  byId('photo-stepper').hidden = list.length < 2;
+  byId('photo-position').textContent = `${index + 1} / ${list.length}`;
+  animateSwipe(image, direction);
+  if (!byId('photo-dialog').open) byId('photo-dialog').showModal();
+}
+function stepPhoto(step) {
+  const next = photoIndex + step;
+  if (next >= 0 && next < photoList.length) showPhoto(photoList, next, photoAlt, step);
+}
+function animateSwipe(el, direction) {
+  el.classList.remove('swipe-in-left','swipe-in-right');
+  if (!direction) return;
+  void el.offsetWidth;
+  el.classList.add(direction > 0 ? 'swipe-in-left' : 'swipe-in-right');
+}
+byId('photo-stepper').onclick = event => {
+  const step = Number(event.target.closest('[data-photo-step]')?.dataset.photoStep);
+  if (step) stepPhoto(step);
+};
+// A quick horizontal swipe; vertical movement (scrolling) does not count.
+function swipeDirection(dx, dy, ms) {
+  return ms < 700 && Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy) ? (dx < 0 ? 1 : -1) : 0;
+}
+// Keeps the enlarged image covering the frame so it cannot be dragged out of view.
+function setZoom(scale, x, y) {
+  const image = byId('full-photo');
+  zoom.scale = Math.min(MAX_ZOOM, Math.max(1, scale));
+  const spareX = (zoom.scale - 1) * image.clientWidth / 2, spareY = (zoom.scale - 1) * image.clientHeight / 2;
+  zoom.x = Math.min(spareX, Math.max(-spareX, x));
+  zoom.y = Math.min(spareY, Math.max(-spareY, y));
+  image.style.transform = zoom.scale === 1 ? '' : `translate(${zoom.x}px,${zoom.y}px) scale(${zoom.scale})`;
+  image.classList.toggle('zoomed', zoom.scale > 1);
+}
+// Zooms to a new scale while the point under (clientX, clientY) stays put.
+function zoomAt(scale, clientX, clientY, from = zoom) {
+  const box = byId('zoom-frame').getBoundingClientRect();
+  const px = clientX - box.left - box.width / 2, py = clientY - box.top - box.height / 2;
+  const next = Math.min(MAX_ZOOM, Math.max(1, scale));
+  setZoom(next, px - (px - from.x) * next / from.scale, py - (py - from.y) * next / from.scale);
+}
+function startGesture() {
+  const [a, b] = [...zoom.pointers.values()];
+  zoom.gesture = b
+    ? {pinch:true,distance:Math.hypot(a.x - b.x, a.y - b.y) || 1,midX:(a.x + b.x) / 2,midY:(a.y + b.y) / 2,scale:zoom.scale,x:zoom.x,y:zoom.y}
+    : a ? {pinch:false,startX:a.x,startY:a.y,x:zoom.x,y:zoom.y} : null;
+}
+const frame = byId('zoom-frame');
+frame.addEventListener('pointerdown', event => {
+  frame.setPointerCapture(event.pointerId);
+  zoom.pointers.set(event.pointerId, {x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,time:Date.now()});
+  startGesture();
+});
+frame.addEventListener('pointermove', event => {
+  const pointer = zoom.pointers.get(event.pointerId);
+  if (!pointer || !zoom.gesture) return;
+  pointer.x = event.clientX;
+  pointer.y = event.clientY;
+  const gesture = zoom.gesture;
+  if (gesture.pinch) {
+    const [a, b] = [...zoom.pointers.values()];
+    const scale = gesture.scale * Math.hypot(a.x - b.x, a.y - b.y) / gesture.distance;
+    const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+    zoomAt(scale, gesture.midX, gesture.midY, gesture);
+    setZoom(zoom.scale, zoom.x + midX - gesture.midX, zoom.y + midY - gesture.midY);
+  } else if (zoom.scale > 1) {
+    setZoom(zoom.scale, gesture.x + pointer.x - gesture.startX, gesture.y + pointer.y - gesture.startY);
+  }
+});
+function endPointer(event) {
+  const pointer = zoom.pointers.get(event.pointerId);
+  if (!pointer) return;
+  zoom.pointers.delete(event.pointerId);
+  const tap = !zoom.gesture?.pinch && Date.now() - pointer.time < 250
+    && Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) < 10;
+  const swipe = !zoom.gesture?.pinch && zoom.scale === 1 && !zoom.pointers.size && event.type !== 'pointercancel'
+    ? swipeDirection(pointer.x - pointer.downX, pointer.y - pointer.downY, Date.now() - pointer.time) : 0;
+  startGesture();
+  if (swipe) {
+    stepPhoto(swipe);
+    return;
+  }
+  if (!tap || event.type === 'pointercancel') return;
+  const last = zoom.lastTap;
+  if (last && Date.now() - last.time < 350 && Math.hypot(event.clientX - last.x, event.clientY - last.y) < 40) {
+    zoom.lastTap = null;
+    if (zoom.scale > 1) setZoom(1, 0, 0);
+    else zoomAt(2.5, event.clientX, event.clientY);
+  } else {
+    zoom.lastTap = {time:Date.now(),x:event.clientX,y:event.clientY};
+  }
+}
+frame.addEventListener('pointerup', endPointer);
+frame.addEventListener('pointercancel', endPointer);
+frame.addEventListener('wheel', event => {
+  event.preventDefault();
+  zoomAt(zoom.scale * Math.exp(-event.deltaY / 300), event.clientX, event.clientY);
+}, {passive:false});
+byId('photo-search').onclick = event => searchWeb(shownPhoto, event.currentTarget);
+byId('photo-share').onclick = event => sendPhoto(shownPhoto, event.currentTarget);
+byId('photo-dialog').addEventListener('close', () => {
+  zoom.pointers.clear();
+  zoom.gesture = null;
+  setZoom(1, 0, 0);
+});
+byId('view-body').onclick = event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.photo !== undefined) {
+    showPhoto(viewList, Number(button.dataset.photo), viewing.title || 'Untitled artwork');
+  }
+  if (button.dataset.visit) {
+    viewDialog.close();
+    navigate('session', button.dataset.visit);
+  }
+  if (button.dataset.search) searchWeb(viewList[0], button);
+  if (button.dataset.share) sendPhoto(viewList[0], button);
+  if (button.dataset.changeVisit) changeVisit(viewing);
+  if (button.dataset.split) {
+    viewDialog.close();
+    openSplit(viewing);
+  }
+  if (button.dataset.map) {
+    mapFocus = placeOf(viewing)?.spot;
+    viewDialog.close();
+    navigate('map');
+  }
+};
+byId('edit-art').onclick = () => {
+  const work = viewing;
+  returnTo = work.id;
+  viewDialog.close();
+  openArt(work);
+};
+byId('delete-art').onclick = () => {
+  const saved = works.find(work => work.id === artDraft.id);
+  const list = saved ? workPhotos(saved) : [];
+  if (!confirm(`Delete this artwork${list.length ? ` and its ${count(list.length,'photo')}` : ''}?`)) return;
+  write(artForm,byId('art-error'),async () => {
+    await commit(['works','photos'],tx => {
+      tx.objectStore('works').delete(artDraft.id);
+      list.forEach(photo => tx.objectStore('photos').delete(photo.id));
+    });
+    forget(list);
+    works = works.filter(work => work.id !== artDraft.id);
+    artDialog.close();
+    render();
+    status('Artwork deleted');
+  });
+};
+// Delete asks inside the dialog: a visit can go with or without its artworks.
+byId('delete-group').onclick = () => {
+  const group = groupDraft;
+  const members = works.filter(work => inGroup(work,group));
+  const waiting = group.type === 'session' ? unsorted(group.id) : [];
+  const label = groupName(group.type);
+  byId('delete-question').textContent = `Delete the ${label} “${group.name}”?`
+    + (waiting.length ? ` Its ${count(waiting.length,'unsorted photo')} will be deleted.` : '');
+  const choices = [members.length ? `<button type="button" data-delete="keep">Delete, keep its ${count(members.length,'artwork')}</button>`
+      : `<button type="button" data-delete="keep">Delete ${label}</button>`,
+    members.length && group.type === 'session' ? `<button type="button" data-delete="all">Delete with its ${count(members.length,'artwork')}</button>` : '',
+    '<button type="button" data-delete="cancel">Cancel</button>'];
+  byId('delete-choices').innerHTML = choices.join('');
+  byId('delete-panel').hidden = false;
+  byId('delete-panel').scrollIntoView({block:'nearest'});
+};
+byId('delete-choices').onclick = event => {
+  const choice = event.target.closest('[data-delete]')?.dataset.delete;
+  if (!choice) return;
+  if (choice === 'cancel') byId('delete-panel').hidden = true;
+  else deleteGroup(groupDraft, choice === 'all');
+};
+function deleteGroup(group, withWorks) {
+  const members = works.filter(work => inGroup(work,group));
+  const waiting = group.type === 'session' ? unsorted(group.id) : [];
+  const removed = withWorks ? members : [];
+  const gone = [...waiting, ...removed.flatMap(workPhotos)];
+  const updated = withWorks ? [] : members.map(work => group.type === 'session'
+    ? {...work,session:''} : {...work,collections:work.collections.filter(key => key !== group.id)});
+  write(groupForm,byId('group-error'),async () => {
+    await commit(['works','groups','photos'],tx => {
+      tx.objectStore('groups').delete(group.id);
+      updated.forEach(work => tx.objectStore('works').put(work));
+      removed.forEach(work => tx.objectStore('works').delete(work.id));
+      gone.forEach(photo => tx.objectStore('photos').delete(photo.id));
+    });
+    groups = groups.filter(item => item.id !== group.id);
+    updated.forEach(work => replace(works,work));
+    works = works.filter(work => !removed.includes(work));
+    forget(gone);
+    groupDialog.close();
+    navigate(group.type);
+    status(withWorks ? `Deleted with ${count(removed.length,'artwork')}` : 'Deleted');
+  });
+}
+// ---------- Backup: Export archive / Restore from backup ----------
+// A backup is a plain ZIP: artseen.json (all details) and photos/<id>.jpg, readable without artseen.
+const BACKUP_FORMAT = 'artseen-backup';
+let lastBackup = 0, lastChange = 0, backupSnoozed = 0;
+const encoder = new TextEncoder();
+const CRC_TABLE = Array.from({length:256}, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+// Stored (uncompressed) entries: photos are already compressed. ZIP64 records are added past 4 GB.
+function zipWriter(sink) {
+  const central = [];
+  let offset = 0;
+  const now = new Date();
+  const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  // MAX32 marks a field whose value is in the ZIP64 record; LIMIT is where 32-bit fields run out.
+  const MAX32 = 0xFFFFFFFF, LIMIT = MAX32;
+  async function emit(bytes) {
+    await sink.write(bytes);
+    offset += bytes.length;
+  }
+  return {
+    async add(name, bytes) {
+      const nameBytes = encoder.encode(name), crc = crc32(bytes), start = offset;
+      const head = new DataView(new ArrayBuffer(30));
+      head.setUint32(0, 0x04034b50, true);
+      head.setUint16(4, 20, true);
+      head.setUint16(6, 0x0800, true);
+      head.setUint16(10, time, true);
+      head.setUint16(12, date, true);
+      head.setUint32(14, crc, true);
+      head.setUint32(18, bytes.length, true);
+      head.setUint32(22, bytes.length, true);
+      head.setUint16(26, nameBytes.length, true);
+      await emit(new Uint8Array(head.buffer));
+      await emit(nameBytes);
+      await emit(bytes);
+      central.push({nameBytes,crc,size:bytes.length,start});
+    },
+    async finish() {
+      const cdStart = offset;
+      for (const entry of central) {
+        const far = entry.start >= LIMIT;
+        const record = new DataView(new ArrayBuffer(46 + (far ? 12 : 0)));
+        record.setUint32(0, 0x02014b50, true);
+        record.setUint16(4, far ? 45 : 20, true);
+        record.setUint16(6, far ? 45 : 20, true);
+        record.setUint16(8, 0x0800, true);
+        record.setUint16(12, time, true);
+        record.setUint16(14, date, true);
+        record.setUint32(16, entry.crc, true);
+        record.setUint32(20, entry.size, true);
+        record.setUint32(24, entry.size, true);
+        record.setUint16(28, entry.nameBytes.length, true);
+        record.setUint16(30, far ? 12 : 0, true);
+        record.setUint32(42, far ? MAX32 : entry.start, true);
+        if (far) {
+          record.setUint16(46, 0x0001, true);
+          record.setUint16(48, 8, true);
+          record.setBigUint64(50, BigInt(entry.start), true);
+        }
+        const bytes = new Uint8Array(record.buffer);
+        await emit(bytes.subarray(0, 46));
+        await emit(entry.nameBytes);
+        if (far) await emit(bytes.subarray(46));
+      }
+      const cdSize = offset - cdStart, count = central.length;
+      const big = cdStart >= LIMIT || cdSize >= LIMIT || count >= 0xFFFF;
+      if (big) {
+        const zip64At = offset;
+        const record = new DataView(new ArrayBuffer(56 + 20));
+        record.setUint32(0, 0x06064b50, true);
+        record.setBigUint64(4, 44n, true);
+        record.setUint16(12, 45, true);
+        record.setUint16(14, 45, true);
+        record.setBigUint64(24, BigInt(count), true);
+        record.setBigUint64(32, BigInt(count), true);
+        record.setBigUint64(40, BigInt(cdSize), true);
+        record.setBigUint64(48, BigInt(cdStart), true);
+        record.setUint32(56, 0x07064b50, true);
+        record.setBigUint64(64, BigInt(zip64At), true);
+        record.setUint32(72, 1, true);
+        await emit(new Uint8Array(record.buffer));
+      }
+      const end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true);
+      end.setUint16(8, big ? 0xFFFF : count, true);
+      end.setUint16(10, big ? 0xFFFF : count, true);
+      end.setUint32(12, big ? MAX32 : cdSize, true);
+      end.setUint32(16, big ? MAX32 : cdStart, true);
+      await emit(new Uint8Array(end.buffer));
+    }
+  };
+}
+function toBase64(bytes) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+// On Android the file goes to where you chose to save it, in pieces; in a browser it downloads.
+function nativeSink() {
+  let parts = [], size = 0;
+  const flush = () => {
+    if (!size) return;
+    const all = new Uint8Array(size);
+    let at = 0;
+    for (const part of parts) {
+      all.set(part, at);
+      at += part.length;
+    }
+    parts = [];
+    size = 0;
+    if (!globalThis.ArtseenNative.writeExport(toBase64(all))) throw new Error('Could not write the backup file');
+  };
+  return {
+    async write(bytes) {
+      parts.push(bytes);
+      size += bytes.length;
+      if (size >= 768 * 1024) flush();
+    },
+    async close() {
+      flush();
+      if (!globalThis.ArtseenNative.finishExport()) throw new Error('Could not finish the backup file');
+    },
+    abort() { globalThis.ArtseenNative.cancelExport(); }
+  };
+}
+function downloadSink(name) {
+  const parts = [];
+  return {
+    async write(bytes) { parts.push(bytes); },
+    async close() {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob(parts, {type:'application/zip'}));
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    },
+    abort() {}
+  };
+}
+let exportReady = null;
+globalThis.artseenExportReady = ready => {
+  exportReady?.(ready);
+  exportReady = null;
+};
+// Progress window with Cancel; the back gesture cancels too.
+let cancelled = false;
+const progressDialog = byId('progress-dialog');
+function progress(text, done, total) {
+  byId('progress-text').textContent = text;
+  byId('progress-bar').max = Math.max(1, total);
+  byId('progress-bar').value = done;
+  if (!progressDialog.open) {
+    cancelled = false;
+    progressDialog.showModal();
+  }
+}
+byId('progress-cancel').onclick = () => {cancelled = true;};
+progressDialog.addEventListener('cancel', event => {
+  event.preventDefault();
+  cancelled = true;
+});
+const photoFile = photo => `photos/${photo.id}${{'image/png':'.png','image/webp':'.webp'}[photo.blob.type] || '.jpg'}`;
+const exportMenu = byId('export-menu');
+const formatBytes = bytes => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} kB`
+  : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+// Photos make up nearly all of a backup.
+const backupSize = () => [...photos.values()].reduce((sum, photo) => sum + (photo.blob?.size || 0), 0) + 200 * 1024;
+// On the phone, Export asks where the backup goes: shared with an app, or saved as a file.
+function exportArchive() {
+  if (reading || writing) return;
+  if (!globalThis.ArtseenNative?.beginShareExport) {
+    writeBackup('file');
+    return;
+  }
+  const size = backupSize();
+  byId('export-size').textContent = `About ${formatBytes(size)}: ${count(works.length,'artwork')} and ${count(photos.size,'photo')}.`
+    + (size > 25e6 ? ' Email and chat apps may refuse a file this large; Drive or a file is safer.' : '');
+  exportMenu.showModal();
+}
+byId('export-options').onclick = event => {
+  const how = event.target.closest('[data-export-to]')?.dataset.exportTo;
+  if (!how) return;
+  exportMenu.close();
+  writeBackup(how);
+};
+async function writeBackup(how) {
+  if (reading || writing) return;
+  const name = `artseen-backup-${localDate(Date.now())}.zip`;
+  let sink;
+  if (how === 'share') {
+    const size = backupSize();
+    const result = globalThis.ArtseenNative.beginShareExport(name, size);
+    if (result !== 'ok') {
+      status(result === 'space' ? `Not enough free space on the phone to prepare the backup (about ${formatBytes(size)}). Use Save as a file instead.`
+        : 'Could not prepare the backup.');
+      return;
+    }
+    sink = nativeSink();
+  } else if (globalThis.ArtseenNative?.beginExport) {
+    const ready = new Promise(resolve => {exportReady = resolve;});
+    globalThis.ArtseenNative.beginExport(name);
+    if (!await ready) return;
+    sink = nativeSink();
+  } else {
+    sink = downloadSink(name);
+  }
+  writing = true;
+  cancelled = false;
+  const list = [...photos.values()];
+  try {
+    const zip = zipWriter(sink);
+    const settings = (await read('settings')).filter(item => item.id !== 'initialized');
+    const manifest = {format:BACKUP_FORMAT,version:1,exported:new Date().toISOString(),works,groups,settings,
+      photos:list.map(({blob, thumb, ...meta}) => ({...meta,file:photoFile({id:meta.id,blob}),type:blob.type || 'image/jpeg'}))};
+    await zip.add('artseen.json', encoder.encode(JSON.stringify(manifest)));
+    await zip.add('README.txt', encoder.encode('artseen backup. artseen.json holds artworks, visits and collections; '
+      + 'the photos folder holds every photo. Restore it with "Restore from backup" in artseen.\n'));
+    for (const [index, photo] of list.entries()) {
+      if (cancelled) throw new Error('cancelled');
+      progress(`Exporting photo ${index + 1} of ${list.length}…`, index, list.length);
+      await zip.add(photoFile(photo), new Uint8Array(await photo.blob.arrayBuffer()));
+    }
+    progress('Finishing…', list.length, list.length);
+    await zip.finish();
+    await sink.close();
+    lastBackup = Date.now();
+    await commit(['settings'], tx => tx.objectStore('settings').put({id:'last-backup',time:lastBackup}));
+    status(how === 'share' ? 'Backup ready. Pick the app to send it to.'
+      : `Exported ${count(works.length,'artwork')} and ${count(list.length,'photo')}`);
+  } catch (failure) {
+    sink.abort();
+    console.error(failure);
+    status(cancelled ? 'Export cancelled' : how === 'share' ? 'Export failed. Check the phone’s free space and try again.'
+      : 'Export failed. Check free space where you saved it, and try again.');
+  } finally {
+    writing = false;
+    progressDialog.close();
+    updateStorageNote();
+    if (view === 'archive' && !scope) render();
+  }
+}
+// Reads the ZIP's table of contents (including ZIP64) without loading the whole file.
+async function readZip(file) {
+  const bytesAt = async (start, length) => new DataView(await file.slice(start, start + length).arrayBuffer());
+  const tailLength = Math.min(file.size, 65557);
+  const tail = await bytesAt(file.size - tailLength, tailLength);
+  let end = -1;
+  for (let i = tailLength - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { end = i; break; }
+  if (end < 0) throw new Error('Not a ZIP file');
+  let total = tail.getUint16(end + 10, true), cdSize = tail.getUint32(end + 12, true), cdStart = tail.getUint32(end + 16, true);
+  if ((total === 0xFFFF || cdSize === 0xFFFFFFFF || cdStart === 0xFFFFFFFF) && end >= 20
+      && tail.getUint32(end - 20, true) === 0x07064b50) {
+    const record = await bytesAt(Number(tail.getBigUint64(end - 12, true)), 56);
+    total = Number(record.getBigUint64(32, true));
+    cdSize = Number(record.getBigUint64(40, true));
+    cdStart = Number(record.getBigUint64(48, true));
+  }
+  const cd = await bytesAt(cdStart, cdSize);
+  const decoder = new TextDecoder();
+  const entries = new Map();
+  for (let at = 0, n = 0; n < total && at + 46 <= cd.byteLength; n++) {
+    if (cd.getUint32(at, true) !== 0x02014b50) break;
+    const method = cd.getUint16(at + 10, true);
+    let size = cd.getUint32(at + 20, true), plain = cd.getUint32(at + 24, true), start = cd.getUint32(at + 42, true);
+    const nameLength = cd.getUint16(at + 28, true), extraLength = cd.getUint16(at + 30, true), commentLength = cd.getUint16(at + 32, true);
+    const name = decoder.decode(new Uint8Array(cd.buffer, at + 46, nameLength));
+    for (let x = at + 46 + nameLength; x + 4 <= at + 46 + nameLength + extraLength;) {
+      const id = cd.getUint16(x, true), length = cd.getUint16(x + 2, true);
+      if (id === 0x0001) {
+        let y = x + 4;
+        if (plain === 0xFFFFFFFF) { plain = Number(cd.getBigUint64(y, true)); y += 8; }
+        if (size === 0xFFFFFFFF) { size = Number(cd.getBigUint64(y, true)); y += 8; }
+        if (start === 0xFFFFFFFF) start = Number(cd.getBigUint64(y, true));
+      }
+      x += 4 + length;
+    }
+    entries.set(name, {method,size,start});
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+async function entryBlob(file, entry, type = '') {
+  const head = new DataView(await file.slice(entry.start, entry.start + 30).arrayBuffer());
+  const from = entry.start + 30 + head.getUint16(26, true) + head.getUint16(28, true);
+  const raw = file.slice(from, from + entry.size, type);
+  if (entry.method === 0) return raw;
+  if (entry.method === 8 && globalThis.DecompressionStream) {
+    return new Blob([await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], {type});
+  }
+  throw new Error('Unsupported compression');
+}
+// Adds everything from a backup. Items with the same id are replaced by the backup's version; nothing is deleted.
+async function restoreArchive(file) {
+  if (reading || writing) return;
+  let manifest, entries;
+  try {
+    entries = await readZip(file);
+    const index = entries.get('artseen.json');
+    if (!index) throw new Error('No artseen.json');
+    manifest = JSON.parse(await (await entryBlob(file, index, 'application/json')).text());
+    if (manifest.format !== BACKUP_FORMAT) throw new Error('Not an artseen backup');
+  } catch (failure) {
+    console.error(failure);
+    status('This file is not an artseen backup.');
+    return;
+  }
+  const visits = manifest.groups.filter(group => group.type === 'session').length;
+  if (!confirm(`Restore the backup from ${shortDate(Date.parse(manifest.exported))}? It has ${count(manifest.works.length,'artwork')}, `
+    + `${count(visits,'visit')}, ${count(manifest.groups.length - visits,'collection')} and ${count(manifest.photos.length,'photo')}. `
+    + 'Anything not in the backup stays; items that are in both are replaced by the backup’s version.')) return;
+  writing = true;
+  cancelled = false;
+  let missing = 0;
+  try {
+    const list = manifest.photos;
+    for (let i = 0; i < list.length; i += 20) {
+      if (cancelled) throw new Error('cancelled');
+      progress(`Restoring photo ${Math.min(i + 20, list.length)} of ${list.length}…`, i, list.length);
+      const batch = [];
+      for (const {file:name, type, ...meta} of list.slice(i, i + 20)) {
+        const entry = entries.get(name);
+        if (!entry) { missing++; continue; }
+        delete meta.thumb;
+        batch.push({...meta,blob:new Blob([await (await entryBlob(file, entry, type)).arrayBuffer()], {type})});
+      }
+      await commit(['photos'], tx => batch.forEach(photo => tx.objectStore('photos').put(photo)));
+    }
+    await commit(['works','groups','settings'], tx => {
+      manifest.works.forEach(work => tx.objectStore('works').put(work));
+      manifest.groups.forEach(group => tx.objectStore('groups').put(group));
+      (manifest.settings || []).filter(item => item.id === 'dismissed-visits').forEach(item => {
+        const keys = [...new Set([...dismissed, ...(item.keys || [])])];
+        tx.objectStore('settings').put({id:'dismissed-visits',keys});
+      });
+    });
+    await loadArchive();
+    navigate('archive');
+    status(`Restored ${count(manifest.works.length,'artwork')} and ${count(manifest.photos.length - missing,'photo')}`
+      + (missing ? `; ${count(missing,'photo')} missing from the file` : ''));
+  } catch (failure) {
+    console.error(failure);
+    await loadArchive();
+    render();
+    status(cancelled ? 'Restore stopped; what was restored so far is kept.' : 'Restore failed partway; what was restored so far is kept.');
+  } finally {
+    writing = false;
+    progressDialog.close();
+  }
+}
+function updateStorageNote() {
+  byId('storage-note').textContent = `Stored only on this device. Last backup: ${lastBackup ? shortDate(lastBackup) : 'never'}`
+    + (lastBackup && lastChange > lastBackup ? ' (changes since).' : '.');
+}
+// After a month without a backup (and with some artworks to lose), the archive reminds you.
+// It appears only when something changed since the last backup: after a week, or after a day
+// when many photos were added at once (say, a gallery visit). Later hides it for three days.
+const DAY_MS = 24 * 3600 * 1000;
+const SNOOZE_MS = 3 * DAY_MS;
+function backupDue() {
+  if (lastChange <= lastBackup || Date.now() < backupSnoozed) return null;
+  const samples = new Set(works.filter(work => work.sample).map(work => work.id));
+  const own = works.filter(work => !work.sample);
+  const ownPhotos = [...photos.values()].filter(photo => !samples.has(photo.work));
+  const newWorks = own.filter(work => work.added > lastBackup).length;
+  const newPhotos = ownPhotos.filter(photo => photo.added > lastBackup).length;
+  const age = Date.now() - lastBackup;
+  const due = lastBackup ? age >= 7 * DAY_MS || (newPhotos >= 30 && age >= DAY_MS)
+    : own.length >= 3 || ownPhotos.length >= 10;
+  return due ? {newWorks,newPhotos,own:own.length,ownPhotos:ownPhotos.length} : null;
+}
+function backupReminder() {
+  const due = backupDue();
+  if (!due) return '';
+  const fresh = [due.newWorks && count(due.newWorks,'new artwork'), due.newPhotos && count(due.newPhotos,'new photo')].filter(Boolean);
+  const text = !lastBackup
+    ? `Your archive has never been backed up: ${count(due.own,'artwork')} and ${count(due.ownPhotos,'photo')} are only on this phone.`
+    : fresh.length ? `${fresh.join(' and ')} since your last backup on ${escapeHtml(shortDate(lastBackup))}.`
+    : `You’ve made changes since your last backup on ${escapeHtml(shortDate(lastBackup))}.`;
+  return `<div class="suggestions"><div class="suggestion"><p>${text} Photos here may be the only copy.</p>
+    <button class="primary" data-action="export">Export archive</button><button data-action="later">Later</button></div></div>`;
+}
+byId('export').onclick = () => exportArchive();
+byId('show-intro').onclick = () => setIntroHidden(false);
+byId('restore').onclick = () => {if (!reading && !writing) byId('restore-file').click();};
+byId('restore-file').onchange = event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (file) restoreArchive(file);
+};
+byId('samples').onclick = async () => {
+  if (writing || !confirm('Remove the example artworks?')) return;
+  writing = true;
+  byId('samples').disabled = true;
+  try {
+    const samples = works.filter(work => work.sample);
+    const list = samples.flatMap(workPhotos);
+    await commit(['works','photos'], tx => {
+      samples.forEach(work => tx.objectStore('works').delete(work.id));
+      list.forEach(photo => tx.objectStore('photos').delete(photo.id));
+    });
+    forget(list);
+    works = works.filter(work => !work.sample);
+    render();
+    status('Sample artworks removed');
+  } catch {
+    status('Could not remove the sample artworks.');
+  } finally {
+    writing = false;
+    byId('samples').disabled = false;
+  }
+};
+// apps: let the Android app show a list of photo apps instead of the system file picker.
+function choosePhotos(target, input, apps = false) {
+  if (reading || writing) return;
+  photoTarget = target;
+  if (apps) globalThis.ArtseenNative?.useAppChooser();
+  byId(input).click();
+}
+byId('camera').onclick = () => choosePhotos('draft','camera-files');
+byId('import').onclick = () => choosePhotos('draft','import-files');
+byId('import-apps').onclick = () => choosePhotos('draft','import-files',true);
+// "From another app" needs the Android app; a desktop browser has only its own file dialog.
+document.querySelectorAll('[data-apps],[data-native]').forEach(button => {button.hidden = !globalThis.ArtseenNative;});
+for (const name of ['camera-files','import-files']) byId(name).onchange = event => addPhotos(event.target);
+byId('photos').onclick = event => {
+  const button = event.target.closest('button');
+  if (!button || reading || writing) return;
+  const {preview, kind, cover, remove} = button.dataset;
+  const index = Number(preview ?? kind ?? cover ?? remove);
+  const photo = artDraft.photos[index];
+  if (preview !== undefined) {
+    showPhoto(artDraft.photos, index, 'Artwork');
+    return;
+  }
+  if (kind !== undefined) {
+    photo.kind = photo.kind === 'label' ? 'art' : 'label';
+  } else {
+    artDraft.photos.splice(index,1);
+    if (cover !== undefined) artDraft.photos.unshift(photo);
+    else if (!photos.has(photo.id)) releasePhoto(photo.blob);
+  }
+  renderPhotos();
+  if (remove !== undefined || kind !== undefined) updatePlace();
+  if (kind !== undefined) readLabels();
+};
+byId('draft-pool-photos').onclick = event => {
+  const photo = photos.get(event.target.closest('[data-add]')?.dataset.add);
+  if (!photo || reading || writing) return;
+  artDraft.photos.push({...photo,kind:photo.kind || 'art'});
+  renderPhotos();
+  updatePlace();
+  readLabels();
+};
+byId('ocr').onclick = () => readLabels(true);
+field(artForm,'artistUnknown').onchange = event => {
+  field(artForm,'artist').disabled = event.target.checked;
+  if (!event.target.checked) field(artForm,'artist').focus();
+};
+byId('place').onclick = event => {
+  const action = event.target.closest('[data-place]')?.dataset.place;
+  if (!action || reading || writing) return;
+  if (action === 'here') artHere(true);
+  if (action === 'map') {
+    const draft = artDraft;
+    const session = groups.find(group => group.id === field(artForm,'session').value);
+    pickOnMap(hasPlace(draft.place) ? draft.place : session?.place, (spot, name) => {
+      if (draft !== artDraft) return;
+      draft.place = {...spot,source:'manual'};
+      const input = field(artForm,'placeName');
+      if (name && !input.value.trim()) input.value = name;
+      suggestName(input, draft.place);
+      renderPlace();
+    });
+  }
+  if (action === 'clear') {
+    artDraft.place = null;
+    renderPlace();
+  }
+};
+field(artForm,'placeName').onchange = event => adoptNamed(artDraft, event.target, renderPlace);
+suggestAsYouType(field(artForm,'artist'), byId('artist-chips'), knownArtists);
+suggestAsYouType(field(artForm,'placeName'), byId('place-chips'), placeNames);
+suggestAsYouType(field(groupForm,'venue'), byId('venue-chips'), placeNames);
+byId('group-place').onclick = event => {
+  const action = event.target.closest('[data-place]')?.dataset.place;
+  if (!action || writing) return;
+  if (action === 'here') groupHere(true);
+  if (action === 'map') {
+    const draft = groupDraft;
+    pickOnMap(draft.place, (spot, name) => {
+      if (draft !== groupDraft) return;
+      draft.place = {...spot,source:'manual'};
+      const input = field(groupForm,'venue');
+      if (name && !input.value.trim()) input.value = name;
+      suggestName(input, draft.place);
+      renderGroupPlace();
+    });
+  }
+  if (action === 'clear') {
+    groupDraft.place = null;
+    renderGroupPlace();
+  }
+};
+field(groupForm,'venue').onchange = event => adoptNamed(groupDraft, event.target, renderGroupPlace);
+field(artForm,'session').onchange = renderPhotos;
+for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,byId('photo-dialog'),byId('map-dialog')]) {
+  dialog.querySelector('.close').onclick = () => dialog.close();
+  dialog.addEventListener('cancel',event => {if (reading || writing) event.preventDefault();});
+}
+artDialog.addEventListener('close', () => {
+  artDraft.photos.filter(photo => !photos.has(photo.id)).forEach(photo => releasePhoto(photo.blob));
+  // Editing from the view goes back to the (updated) view; a deleted artwork has none.
+  const work = works.find(item => item.id === returnTo);
+  returnTo = '';
+  if (work) openView(work);
+});
+// Add artwork asks where the photos come from.
+byId('capture').onclick = () => {if (db && !reading && !writing) addMenu.showModal();};
+byId('add-options').onclick = event => {
+  const from = event.target.closest('[data-add-from]')?.dataset.addFrom;
+  if (!from) return;
+  addMenu.close();
+  if (from === 'none') openArt();
+  else choosePhotos('new', from === 'camera' ? 'camera-files' : 'import-files', from === 'apps');
+};
+document.querySelector('nav').onclick = event => {
+  const button = event.target.closest('[data-view]');
+  if (button && db) navigate(button.dataset.view);
+};
+async function updatePhotos(list, message) {
+  if (writing || labelling || !list.length) return;
+  writing = true;
+  try {
+    await savePhotos(list);
+    selected = [];
+    refreshIntake();
+    if (message) status(message);
+  } catch (failure) {
+    console.error(failure);
+    status('Could not save the change.');
+  } finally {
+    writing = false;
+  }
+}
+function splitSelected() {
+  const batch = id();
+  updatePhotos(selected.map(key => photos.get(key)).filter(Boolean).map(photo => ({...photo,batch})), 'Moved into a new group');
+}
+async function labelSelected() {
+  const list = selected.map(key => photos.get(key)).filter(Boolean);
+  const kind = list.every(photo => photo.kind === 'label') ? 'art' : 'label';
+  await updatePhotos(list.map(photo => ({...photo,kind})));
+  if (kind === 'label') readLabelTexts(list.map(photo => photo.id));
+}
+function mergeBatch(index) {
+  const batches = batchesOf(scope);
+  const [above, below] = [batches[index - 1], batches[index]];
+  if (!above || !below) return;
+  const batch = above[0].batch || above[0].id;
+  updatePhotos([...above, ...below].map(photo => ({...photo,batch})));
+}
+// Saves every group as an artwork: label text becomes the title and description, unlabelled groups stay untitled.
+async function saveAllBatches() {
+  const batches = batchesOf(scope);
+  if (!batches.length || writing || labelling) return;
+  const named = batches.filter(batch => batch.some(photo => photo.kind === 'label' && photo.text)).length;
+  if (!confirm(`Save ${count(batches.length,'artwork')}? ${named} have label text for a title; the others stay untitled until you edit them.`)) return;
+  writing = true;
+  try {
+    const now = Date.now();
+    const made = batches.map((batch, index) => {
+      const ordered = [...batch.filter(photo => photo.kind !== 'label'), ...batch.filter(photo => photo.kind === 'label')];
+      const texts = ordered.filter(photo => photo.kind === 'label' && photo.text).map(photo => photo.text.trim());
+      const guess = guessLabel(texts[0]);
+      const work = {id:id(),sample:false,title:guess.title || firstLine(texts[0]),artist:guess.artist || '',artistUnknown:false,
+        description:texts.join('\n\n'),session:scope,
+        collections:[],added:now - index,photos:ordered.map(photo => photo.id)};
+      const spot = strip(ownSpot(photoPlace(ordered), scope));
+      if (spot) work.place = spot;
+      return [work, ordered.map(photo => ({...photo,work:work.id}))];
+    });
+    await commit(['works','photos'], tx => made.forEach(([work, list]) => {
+      tx.objectStore('works').put(work);
+      list.forEach(photo => tx.objectStore('photos').put(photo));
+    }));
+    made.forEach(([work, list]) => {
+      works.push(work);
+      list.forEach(photo => photos.set(photo.id, photo));
+    });
+    selected = [];
+    render();
+    status(`Saved ${count(made.length,'artwork')}`);
+  } catch (failure) {
+    console.error(failure);
+    status('Could not save the artworks. Check available storage and try again.');
+  } finally {
+    writing = false;
+  }
+}
+async function deleteSelected() {
+  const list = selected.map(key => photos.get(key)).filter(Boolean);
+  if (!list.length || writing || labelling || !confirm(`Delete ${count(list.length,'photo')}?`)) return;
+  writing = true;
+  try {
+    await commit(['photos'],tx => list.forEach(photo => tx.objectStore('photos').delete(photo.id)));
+    forget(list);
+    selected = [];
+    refreshIntake();
+    status('Photos deleted');
+  } catch (failure) {
+    console.error(failure);
+    status('Could not delete the photos.');
+  } finally {
+    writing = false;
+  }
+}
+byId('main').onclick = event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const {art,group,action,pick,merge,make,editGroup,suggest,dismiss} = button.dataset;
+  if (suggest) suggestVisit(suggest);
+  if (dismiss) dismissSuggestion(dismiss);
+  if (editGroup) openGroup(groups.find(item => item.id === editGroup));
+  if (art) {
+    if (pressedLong) pressedLong = false;
+    else if (selecting) toggleMarked(art);
+    else openView(works.find(work => work.id === art));
+  }
+  if (action === 'select') startSelecting();
+  if (action === 'sort-direction') toggleSortDirection();
+  if (action === 'layout') toggleLayout();
+  if (action === 'group-layout') toggleGroupLayout();
+  if (merge !== undefined) mergeBatch(Number(merge));
+  if (make !== undefined) {
+    const chosen = batchesOf(scope)[Number(make)];
+    selected = [];
+    refreshIntake();
+    if (chosen) openArt(null, [...chosen.filter(photo => photo.kind !== 'label'), ...chosen.filter(photo => photo.kind === 'label')]);
+  }
+  if (action === 'split') splitSelected();
+  if (action === 'locate') locateOnMap(button);
+  if (action === 'export') exportArchive();
+  if (action === 'hide-intro') setIntroHidden(true);
+  if (action === 'later') {
+    backupSnoozed = Date.now() + SNOOZE_MS;
+    render();
+    commit(['settings'], tx => tx.objectStore('settings').put({id:'backup-snooze',until:backupSnoozed})).catch(console.error);
+  }
+  if (action === 'label') labelSelected();
+  if (action === 'save-all') saveAllBatches();
+  if (group) navigate(view,group);
+  if (pick) {
+    selected = selected.includes(pick) ? selected.filter(key => key !== pick) : [...selected,pick];
+    refreshIntake();
+  }
+  if (action === 'back') navigate(view);
+  if (action === 'group') openGroup(groups.find(item => item.id === scope));
+  if (action === 'camera') choosePhotos('pool','camera-files');
+  if (action === 'import') choosePhotos('pool','import-files');
+  if (action === 'apps') choosePhotos('pool','import-files',true);
+  if (action === 'clear') {
+    selected = [];
+    refreshIntake();
+  }
+  if (action === 'delete-photos') deleteSelected();
+};
+byId('main').addEventListener('toggle', event => {
+  if (event.target.id === 'intake') intakeOpen = event.target.open;
+}, true);
+function refreshFilters() {
+  byId('filters').outerHTML = filterBar();
+  renderWorks();
+}
+byId('main').addEventListener('click', event => {
+  const key = event.target.closest('[data-filter]')?.dataset.filter;
+  if (!key) return;
+  if (key === 'clear') Object.assign(filters, {loose:false,details:false,noPlace:false,collection:''});
+  else filters[key] = !filters[key];
+  refreshFilters();
+});
+byId('main').addEventListener('change', event => {
+  if (event.target.id === 'sort') {
+    // A new kind of order starts the natural way round (newest first, A–Z).
+    sortBy = event.target.value;
+    sortReversed = false;
+    try {
+      localStorage.setItem('artseen-sort', sortBy);
+      localStorage.setItem('artseen-sort-reversed', '0');
+    } catch {}
+    byId('sort-direction').outerHTML = directionButton();
+    renderWorks();
+    return;
+  }
+  if (event.target.id !== 'filter-collection') return;
+  filters.collection = event.target.value;
+  refreshFilters();
+});
+byId('main').oninput = event => {
+  if (event.target.id !== 'search') return;
+  query = event.target.value;
+  renderWorks();
+};
+async function loadArchive() {
+  let stored, hidden, backup, intro, change, snooze;
+  [works,groups,stored,hidden,backup,intro,change,snooze] = await Promise.all([read('works'),read('groups'),read('photos'),
+    read('settings','dismissed-visits'),read('settings','last-backup'),read('settings','intro-hidden'),
+    read('settings','last-change'),read('settings','backup-snooze')]);
+  // Archives from before changes were recorded: the newest artwork or photo is the last known change.
+  lastChange = [...works, ...stored].reduce((latest, item) => Math.max(latest, item.added || 0), change?.time || 0);
+  backupSnoozed = snooze?.until || 0;
+  introHidden = !!intro?.hidden;
+  byId('show-intro').hidden = !introHidden;
+  dismissed = new Set(hidden?.keys || []);
+  photos = new Map(stored.map(photo => [photo.id, photo]));
+  lastBackup = backup?.time || 0;
+  updateStorageNote();
+}
+async function start() {
+  byId('capture').disabled = true;
+  try {
+    db = await openDatabase();
+    await seedExamples();
+    await loadArchive();
+    // Ask the browser engine not to clear the archive when the phone runs low on space.
+    navigator.storage?.persist?.().catch(() => {});
+    render();
+    byId('capture').disabled = false;
+    globalThis.artseenShared();
+    // Photos stored before thumbnails existed get theirs in the background, newest first.
+    setTimeout(() => [...photos.values()].sort((a, b) => (b.added || 0) - (a.added || 0))
+      .forEach(photo => queueThumb(photo)), 3000);
+  } catch (failure) {
+    db = null;
+    console.error(failure);
+    byId('main').setAttribute('aria-busy','false');
+    byId('main').innerHTML = '<div class="lead"><h1>Your archive</h1></div><p class="error">Browser storage is unavailable. Try opening the file in a regular browser tab or serving it from localhost.</p>';
+  }
+}
+start();
+</script>
+</body>
+</html>

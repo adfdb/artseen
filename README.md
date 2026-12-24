@@ -1,0 +1,46 @@
+# artseen for Android
+
+artseen (pronounced “art scene”) is an offline personal art archive for Android. The bundled HTML contains the UI, gallery, search, collection and session logic, and IndexedDB storage. The Java activity handles the WebView, camera, Android document picker, system navigation, location permissions, and on-device text recognition (ML Kit, with the Latin model bundled in the APK) for label photos.
+
+The app requests no camera or broad storage permissions. Its only network access is for maps: OpenStreetMap tiles from tile.openstreetmap.org, and place search on nominatim.openstreetmap.org, which receives only the text you search for; the WebView blocks every other host, and the archive itself never leaves the device. **Share** and **Search the web** (in an artwork view or an enlarged photo) are the exceptions, and only when you tap them: they hand a copy of that photo (at most 3000 px for Share, with the title, artist, place and date as caption; 2048 px for a search) to the app you pick in Android’s share sheet, such as WhatsApp or Google Lens. Photos shared *into* artseen from other apps are copied into the archive like imported photos. Leaflet 1.9.4 (BSD-2-Clause, `app/src/main/assets/leaflet/`) draws the map. It asks for location the first time it needs your current position (to place an artwork you have just photographed), and for media location before the first import so picked photos keep their GPS position. It delegates capture to the installed camera app and lets you choose images through Android's system picker. Archive data lives in the app's WebView storage. Browser archives are separate. Uninstalling or clearing app data removes the app archive, and photos taken or imported in artseen are full copies, so they may be the only ones left. **Export archive** (footer) either saves everything as one ZIP file in a folder you choose, or shares it with an app you pick (Drive, Nextcloud, email; it is first written to the app cache, which is cleared after a day): `artseen.json` with all details and a `photos/` folder with every photo, readable without artseen. **Restore from backup** adds a backup’s contents back; it replaces items that exist in both and deletes nothing. The app asks the system to keep its storage, shows the last backup date, and reminds you in the archive when something has changed since the last backup: after a week, or after a day if 30 or more photos were added (never backed up: once there are 3 artworks or 10 photos). **Later** hides the reminder for three days.
+
+## Build and run
+
+Use Android Studio with Android SDK Platform 36 and a JDK supported by Gradle 8.13 (JDK 17 works). Open this directory as a project, select Gradle 8.13 if Studio asks for a distribution, sync, then run the `app` configuration on a connected device or emulator. The first build needs access to Gradle, Google Maven, and Maven Central.
+
+On Ubuntu, with Android SDK Platform 36 configured via `ANDROID_HOME` and Gradle 8.13 on your PATH:
+
+```sh
+gradle :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+The APK contains text recognition only for 64-bit ARM phones (almost every phone since about 2017), which keeps it near 17 MB instead of 47 MB; to run it in an x86 emulator or on an old 32-bit phone, add `x86_64` or `armeabi-v7a` to `abiFilters` in `app/build.gradle`. Release builds (`assembleRelease`, with your own signing) are also shrunk with R8.
+
+With a USB-connected Pixel, enable USB debugging and accept its authorization prompt. Update Android System WebView if the device has an old version. The minimum Android SDK is 26.
+
+## Maintain
+
+Edit `app/src/main/assets/artseen.html` for screens, metadata, or archive behavior. Open that same file in a desktop browser for quick feedback. Rebuild the app to test native camera/picker behavior. Keep the application ID, WebView asset URL, and IndexedDB name stable across updates so an existing archive remains accessible.
+
+Edit `app/src/main/java/art/artseen/MainActivity.java` for Android-specific integration. The project is MIT-licensed. There is no Node build step or JavaScript framework.
+
+## First device check
+
+1. Tap **Add artwork** and choose **Take photo**. Photograph an artwork, then its label; tap **Label** on the label photo and check that its text fills the description and that a location appears. Then try **Add artwork → From another app…**: a list of photo apps opens, and photos picked in Google Photos or the gallery arrive in the form.
+2. Start a gallery session with Place set to a gallery name; check that a map position is found. In its intake area, choose about six photos of artworks and labels at once. Check that labels get a Label badge and the photos split into groups; move one photo into a new group, merge two groups, then Save all. Labelled groups get a title from the label; the rest stay untitled.
+   Then try it backwards: Add artwork → Choose photos, pick several older photos of different artworks and save them as one artwork. Open it, tap **Split into separate artworks…**, check the suggested boxes (tap a photo to split or join, mark the label), choose a visit at the bottom, and split. Each box becomes its own artwork; a labelled box is named from its label.
+   Add two artworks outside any visit with photos taken at the same place on the same day: the archive suggests making them a gallery visit. Accept once, and choose Not now once on another pair.
+   Make a second visit on the same day, open its Edit form and choose **Merge into another visit…**: the first visit is listed as Same day, and after confirming, all artworks and photos to sort end up there. In an artwork view, use **Change** next to Gallery visit to move it to another visit or to No visit.
+   In Google Photos, select three photos, tap Share and choose **artseen**: it opens and asks for **New artwork** or **Into a gallery visit…**. Try both, once with artseen closed and once with it already open.
+   Tap **Export archive → Save as a file…**, save to Downloads, then **Export archive → Share to an app…** and send it to Drive. Open the ZIP on a computer: the photos folder should show every photo. Then tap **Restore from backup**, pick that file, and check that nothing is lost or duplicated.
+3. Open the Map tab: the visit appears as a pin. Edit an artwork outside a visit, tap Set on map, move the pin and save; check its pin on the map and that tapping it opens the artwork. Tap a photo in an artwork view and pinch, drag and double-tap to zoom.
+   In the archive, tap **Not in a visit** and **Needs details**: the count reads “X of Y artworks”. Sort by **Artist A–Z** and **Date seen** and check the headings.
+   Long-press an artwork (or tap **Select**), tap two more, and try **Artist…**, **Collection… → New collection**, **Visit…**, **Share** (several photos go to one app, e.g. WhatsApp) and **Delete**. Back ends selecting.
+4. Tap a saved artwork: it opens for viewing. Tap Edit, change the Place, save, and check that you return to the updated view.
+5. Edit the artwork, import two images in one selection, and choose a different cover.
+6. Add a title and notes. Force-stop and reopen the app, then search for a word from the notes and enlarge the photos.
+7. Cancel the picker and camera once each. Reopen each action and check that it still accepts a selection.
+8. Turn on airplane mode and verify that the archive and imported photos still open.
+
+This package contains source. The build and device checks require a local Android SDK.
