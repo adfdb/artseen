@@ -353,7 +353,8 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 <label>Place<input name="placeName" maxlength="160" autocomplete="off" placeholder="e.g. Kunsthalle, or a street"></label>
 <div class="chips" id="place-chips" hidden></div>
 <div class="row subtle" id="place" aria-live="polite"></div>
-<label id="session-field" hidden>Gallery visit<select name="session"></select></label>
+<label id="session-field">Gallery visit<select name="session"></select></label>
+<p class="subtle" id="new-visit-note" hidden></p>
 <fieldset id="collection-field" hidden><legend>Collections</legend><div id="collection-options"></div></fieldset>
 <details id="draft-pool" hidden><summary id="draft-pool-title"></summary><p class="subtle">Tap a photo to add it to this artwork.</p><div class="pool" id="draft-pool-photos"></div></details>
 <p class="error" id="art-error" role="alert" hidden></p>
@@ -1902,7 +1903,48 @@ globalThis.artseenBack = () => {
   else return false;
   return true;
 };
+// The artwork form can start a visit: it is created when the artwork is saved, named after
+// the place (or the date) and placed where the artwork is, so you can begin a visit from its first photo.
+const NEW_VISIT = 'new-visit';
+const newVisitChosen = () => field(artForm,'session').value === NEW_VISIT;
+function newVisitFor(draft, placeName) {
+  const times = draft.photos.map(photo => photo.taken).filter(Boolean);
+  const time = times.length ? Math.min(...times) : draft.added || Date.now();
+  const venue = placeName || (hasPlace(draft.place) && nearestPlace(draft.place)?.name) || '';
+  return {id:id(),type:'session',name:venue || `Gallery visit, ${shortDate(time)}`,venue,date:localDate(time),
+    place:strip(draft.place) || null};
+}
+// A new artwork added outside a visit goes into the visit of the same day and place, until you
+// choose a visit yourself. It is checked again as photos and your location arrive.
+let autoMatch = null;
+function autoPickVisit() {
+  if (!artDraft.autoVisit) return false;
+  const times = artDraft.photos.map(photo => photo.taken).filter(Boolean);
+  const spot = hasPlace(artDraft.place) ? artDraft.place : photoPlace(artDraft.photos);
+  // An artwork without photos may be one you remember from another day, so it is left alone.
+  autoMatch = artDraft.photos.length ? sameDayVisit(localDate(times.length ? Math.min(...times) : artDraft.added), spot) : undefined;
+  const select = field(artForm,'session');
+  const value = autoMatch?.visit.id || '';
+  if (select.value === value) return false;
+  select.value = value;
+  return true;
+}
+function renderNewVisit() {
+  const note = byId('new-visit-note');
+  const chosen = groups.find(group => group.id === field(artForm,'session').value);
+  note.hidden = !newVisitChosen() && !(artDraft.autoVisit && chosen);
+  if (note.hidden) return;
+  if (chosen) {
+    note.textContent = `Chosen for you: ${visitLabel(chosen)} is ${autoMatch?.near ? 'nearby on the same day' : 'on the same day'}. `
+      + 'Pick another visit if this artwork was somewhere else.';
+    return;
+  }
+  const visit = newVisitFor(artDraft, field(artForm,'placeName').value.trim());
+  note.textContent = `Saving creates the visit ${visitLabel(visit)}${hasPlace(visit.place) ? ' at this artwork’s map position' : ''}. `
+    + 'Artworks you add while it is open, or later that day nearby, join it. Rename it later with Edit or delete.';
+}
 function renderPhotos() {
+  autoPickVisit();
   byId('to-visit').hidden = artDraft.photos.length < 2;
   const cover = coverOf(artDraft.photos);
   byId('photos').innerHTML = artDraft.photos.map((photo,index) => `<figure class="${photo.kind}">
@@ -1922,15 +1964,21 @@ function renderPhotos() {
 }
 // artDraft.place: undefined = not known yet, null = removed by you, otherwise {lat,lon,source}.
 function renderPlace() {
+  // Your location can change which visit matches; that redraws the whole photo area.
+  if (autoPickVisit()) {
+    renderPhotos();
+    return;
+  }
   const session = groups.find(group => group.id === field(artForm,'session').value);
   byId('place').innerHTML = placeLine(artDraft, hasPlace(session?.place) ? `📍 Map position from ${escapeHtml(session.name)}` : '');
+  renderNewVisit();
 }
 // Fills a missing map position from the photos, or from the phone when the photos were just taken.
 function updatePlace(fresh = false) {
   const session = groups.find(group => group.id === field(artForm,'session').value);
   if (artDraft.place === undefined || artDraft.place?.source === 'photo') artDraft.place = ownSpot(photoPlace(artDraft.photos), session?.id);
   suggestName(field(artForm,'placeName'), artDraft.place);
-  if (artDraft.place === undefined && fresh && !hasPlace(session?.place)) artHere(false);
+  if (artDraft.place === undefined && fresh && (!hasPlace(session?.place) || artDraft.autoVisit)) artHere(false);
   else renderPlace();
 }
 function artHere(asked) {
@@ -1942,7 +1990,8 @@ function openArt(existing, chosen = []) {
   const session = active?.type === 'session' ? active : null;
   artDraft = existing ? {...existing,photos:workPhotos(existing).map(photo => ({...photo}))} : {
     id:id(),added:Date.now(),collections:active?.type === 'collection' ? [active.id] : [],
-    session:session?.id || '',photos:chosen.map((photo,index) => ({...photo,kind:photo.kind || 'art'}))
+    session:session?.id || '',photos:chosen.map((photo,index) => ({...photo,kind:photo.kind || 'art'})),
+    autoVisit:!session
   };
   // Artworks saved before locations existed take theirs from their photos.
   if (artDraft.place === undefined) artDraft.place = strip(ownSpot(photoPlace(artDraft.photos), artDraft.session));
@@ -1956,11 +2005,11 @@ function openArt(existing, chosen = []) {
 
   field(artForm,'placeName').value = existing?.place?.name || '';
   if (!existing) artDraft.photos.filter(photo => photo.kind === 'label' && photo.text).forEach(photo => addText(photo.text));
-  const sessions = groups.filter(group => group.type === 'session');
-  field(artForm,'session').replaceChildren(new Option('No gallery visit',''),
-    ...sessions.map(group => new Option(group.name,group.id)));
+  const sessions = groups.filter(group => group.type === 'session')
+    .sort((a,b) => (b.date || '').localeCompare(a.date || '') || a.name.localeCompare(b.name));
+  field(artForm,'session').replaceChildren(new Option('No gallery visit',''),new Option('＋ New visit',NEW_VISIT),
+    ...sessions.map(group => new Option(group.date ? `${group.name} · ${shortDate(group.date)}` : group.name,group.id)));
   field(artForm,'session').value = artDraft.session;
-  byId('session-field').hidden = !sessions.length;
   const collections = groups.filter(group => group.type === 'collection');
   byId('collection-field').hidden = !collections.length;
   byId('collection-options').innerHTML = collections.map(group => `<label class="check">
@@ -2104,24 +2153,35 @@ artForm.addEventListener('submit', event => {
   const data = new FormData(artForm);
   const {photos:draft, ...rest} = artDraft;
   const artistUnknown = data.get('artistUnknown') === 'on';
+  const before = works.find(work => work.id === artDraft.id);
   const item = {...rest,sample:false,title:data.get('title').trim(),description:data.get('description').trim(),
     artist:artistUnknown ? '' : (field(artForm,'artist').value.trim()),artistUnknown,
     session:data.get('session'),collections:data.getAll('collections'),photos:draft.map(photo => photo.id)};
   delete item.locating;
+  delete item.autoVisit;
   const placeName = data.get('placeName').trim();
-  item.place = hasPlace(artDraft.place) || placeName ? {...strip(artDraft.place),...(placeName && {name:placeName})} : null;
+  // A new artwork found where its visit is uses the visit's position instead of its own.
+  const found = ['device','photo'].includes(artDraft.place?.source);
+  const spot = !before && found ? ownSpot(artDraft.place, item.session) : artDraft.place;
+  item.place = hasPlace(spot) || placeName ? {...strip(spot),...(placeName && {name:placeName})} : null;
   if (!draft.length && !item.title && !item.description) {
     error(byId('art-error'),'Add a photo, title or description to save this artwork.');
     return;
   }
+  // A new visit takes over the artwork's place, as when artworks are moved into a new visit.
+  const visit = item.session === NEW_VISIT ? newVisitFor(artDraft, placeName) : null;
+  if (visit) {
+    item.session = visit.id;
+    item.place = null;
+  }
   const linked = draft.map(photo => ({...photo,work:item.id,session:item.session}));
-  const before = works.find(work => work.id === item.id);
   const dropped = before ? workPhotos(before).filter(photo => !item.photos.includes(photo.id)) : [];
   // Photos removed from a session artwork go back to that session's photos to sort.
   const returned = dropped.filter(photo => groups.some(group => group.id === photo.session)).map(photo => ({...photo,work:''}));
   const deleted = dropped.filter(photo => !returned.some(entry => entry.id === photo.id));
   write(artForm,byId('art-error'),async () => {
-    await commit(['works','photos'],tx => {
+    await commit(['groups','works','photos'],tx => {
+      if (visit) tx.objectStore('groups').put(visit);
       tx.objectStore('works').put(item);
       [...linked,...returned].forEach(photo => tx.objectStore('photos').put(photo));
       deleted.forEach(photo => tx.objectStore('photos').delete(photo.id));
@@ -2131,12 +2191,15 @@ artForm.addEventListener('submit', event => {
       photos.delete(photo.id);
       releasePhoto(photo.blob);
     });
+    if (visit) replace(groups,visit);
     replace(works,item);
     if (splitting) returnTo = '';
     artDialog.close();
-    render();
+    // Open the new visit, so the next artworks you add go into it.
+    if (visit) navigate('session',visit.id);
+    else render();
     if (splitting) openSplit(item);
-    else status('Artwork saved');
+    else status(visit ? `Artwork saved in the new visit ${visitLabel(visit)}` : 'Artwork saved');
   });
 });
 const renderGroupPlace = () => {
@@ -2540,7 +2603,21 @@ const NEAR_M = 300;
 let dismissed = new Set();
 const workTime = work => coverOf(workPhotos(work))?.taken || work.added;
 const workSpot = work => hasPlace(work.place) ? work.place : work.place === null ? undefined : photoPlace(workPhotos(work));
+// The visit an artwork from this day and spot most likely belongs to: one on the same day, within
+// NEAR_M when both positions are known, the nearest first. Resolves {visit,near} or undefined.
+function sameDayVisit(day, spot) {
+  let best;
+  for (const visit of groups) {
+    if (visit.type !== 'session' || visit.date !== day) continue;
+    const where = visitSpot(visit);
+    const metres = hasPlace(spot) && hasPlace(where) ? distance(spot, where) : null;
+    if (metres !== null && metres > NEAR_M) continue;
+    if (!best || (metres ?? Infinity) < (best.metres ?? Infinity)) best = {visit,metres,near:metres !== null};
+  }
+  return best;
+}
 // Groups artworks outside any visit by day, then joins those within NEAR_M of one another.
+// A group is suggested as a new visit (two or more artworks), or for a visit it matches (any number).
 function visitSuggestions() {
   const byDay = new Map();
   for (const work of works) {
@@ -2560,7 +2637,9 @@ function visitSuggestions() {
         }
       }
       const key = cluster.map(work => work.id).sort().join(',');
-      if (cluster.length >= 2 && !dismissed.has(key)) found.push({day,works:cluster,key});
+      if (dismissed.has(key)) continue;
+      const visit = sameDayVisit(day, suggestionDetails({works:cluster}).place)?.visit;
+      if (visit || cluster.length >= 2) found.push({day,works:cluster,key,visit});
     }
   }
   return found.sort((a, b) => b.day.localeCompare(a.day));
@@ -2578,6 +2657,13 @@ function suggestionList() {
   const list = visitSuggestions().slice(0, 3);
   if (!list.length) return '';
   return `<div class="suggestions">${list.map(cluster => {
+    if (cluster.visit) {
+      const one = cluster.works.length === 1;
+      return `<div class="suggestion"><p>${one ? `“${escapeHtml(cluster.works[0].title || 'Untitled')}” was` : `${count(cluster.works.length,'artwork')} were`}
+        seen near ${escapeHtml(visitLabel(cluster.visit))} on the same day. Add ${one ? 'it' : 'them'} to that visit?</p>
+        <button class="primary" data-suggest="${escapeHtml(cluster.key)}">Add to visit</button>
+        <button data-dismiss="${escapeHtml(cluster.key)}">Not now</button></div>`;
+    }
     const {venue} = suggestionDetails(cluster);
     return `<div class="suggestion"><p>${count(cluster.works.length,'artwork')} near each other on
       ${escapeHtml(shortDate(workTime(cluster.works[0])))}${venue ? ` (near ${escapeHtml(venue)})` : ''}. Were they one visit?</p>
@@ -2590,7 +2676,7 @@ async function suggestVisit(key) {
   if (!cluster || writing) return;
   const {place, venue} = suggestionDetails(cluster);
   const keys = cluster.works.map(work => work.id);
-  const choice = await pickVisit({title:`Put these ${count(keys.length,'artwork')} into which visit?`,date:cluster.day,spot:place});
+  const choice = cluster.visit?.id || await pickVisit({title:`Put these ${count(keys.length,'artwork')} into which visit?`,date:cluster.day,spot:place});
   if (!choice) return;
   if (choice === 'new') {
     openGroup(null, {name:venue || `Gallery visit, ${shortDate(workTime(cluster.works[0]))}`,venue,date:cluster.day,place,move:{works:keys}});
@@ -3450,7 +3536,11 @@ byId('group-place').onclick = event => {
   }
 };
 field(groupForm,'venue').onchange = event => adoptNamed(groupDraft, event.target, renderGroupPlace);
-field(artForm,'session').onchange = renderPhotos;
+field(artForm,'session').onchange = () => {
+  artDraft.autoVisit = false;
+  renderPhotos();
+};
+for (const type of ['input','change']) field(artForm,'placeName').addEventListener(type, renderNewVisit);
 for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,byId('photo-dialog'),byId('map-dialog')]) {
   dialog.querySelector('.close').onclick = () => dialog.close();
   dialog.addEventListener('cancel',event => {if (reading || writing) event.preventDefault();});
