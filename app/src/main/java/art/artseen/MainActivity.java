@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -45,11 +46,14 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -68,6 +72,8 @@ public final class MainActivity extends Activity {
     private static final int ASK_LOCATION = 200;
     private static final int ASK_MEDIA_LOCATION = 201;
     private static final long CAPTURE_RETENTION_MS = 24 * 60 * 60 * 1000L;
+    // Images linked in a note are downloaded when it is saved; larger files are refused.
+    private static final int MAX_DOWNLOAD_BYTES = 15 * 1024 * 1024;
     private static final int URI_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION
             | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
 
@@ -90,6 +96,7 @@ public final class MainActivity extends Activity {
     private File cameraFile;
     private Uri cameraUri;
     private TextRecognizer recognizer;
+    private ClipboardManager clipboard;
     private String geoOrigin;
     private GeolocationPermissions.Callback geoCallback;
 
@@ -97,6 +104,7 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         removeOldCaptures();
+        clipboard = getSystemService(ClipboardManager.class);
 
         WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -505,6 +513,60 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void deliverDownload(String key, String name, String type, String failure) {
+        runOnUiThread(() -> {
+            if (web == null) return;
+            web.evaluateJavascript("artseenDownloaded(" + JSONObject.quote(key) + ","
+                    + (name == null ? "null" : JSONObject.quote(name)) + ","
+                    + (type == null ? "null" : JSONObject.quote(type)) + ","
+                    + (failure == null ? "null" : JSONObject.quote(failure)) + ")", null);
+        });
+    }
+
+    /**
+     * Downloads one image for a note into sharedDirectory(), where the page reads it from
+     * /shared/<name>. Only https, at most MAX_DOWNLOAD_BYTES, and only data Android can decode
+     * as an image. Returns {name, MIME type}. Runs on a background thread.
+     */
+    private String[] downloadImage(String address) throws IOException {
+        URL url = new URL(address);
+        if (!"https".equals(url.getProtocol())) throw new IOException("Only https images are downloaded");
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        try {
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(30000);
+            connection.setInstanceFollowRedirects(true); // Never from https to http.
+            connection.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8");
+            connection.setRequestProperty("User-Agent", "artseen-android");
+            int status = connection.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + status);
+            if (connection.getContentLengthLong() > MAX_DOWNLOAD_BYTES) throw new IOException("Image too large");
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (InputStream in = connection.getInputStream()) {
+                byte[] buffer = new byte[64 * 1024];
+                for (int read; (read = in.read(buffer)) > 0; ) {
+                    bytes.write(buffer, 0, read);
+                    if (bytes.size() > MAX_DOWNLOAD_BYTES) throw new IOException("Image too large");
+                }
+            }
+            byte[] data = bytes.toByteArray();
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outMimeType == null) throw new IOException("Not an image");
+            String type = bounds.outMimeType;
+            String extension = type.endsWith("png") ? ".png" : type.endsWith("webp") ? ".webp"
+                    : type.endsWith("gif") ? ".gif" : type.endsWith("avif") ? ".avif" : ".jpg";
+            String name = "note-" + UUID.randomUUID() + extension;
+            try (OutputStream out = new FileOutputStream(new File(sharedDirectory(), name))) {
+                out.write(data);
+            }
+            return new String[]{name, type};
+        } finally {
+            connection.disconnect();
+        }
+    }
+
     private void deliverText(String key, String text, String failure) {
         deliverText(key, text, null, failure);
     }
@@ -696,6 +758,37 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void cancelExport() {
             closeExport(true);
+        }
+
+        // Saving a note: downloads one image it links to; the answer comes back as artseenDownloaded(...).
+        @JavascriptInterface
+        public void downloadImage(String key, String address) {
+            new Thread(() -> {
+                try {
+                    String[] saved = MainActivity.this.downloadImage(address);
+                    deliverDownload(key, saved[0], saved[1], null);
+                } catch (IOException | RuntimeException failure) {
+                    Log.w("artseen", "Could not download a note image", failure);
+                    deliverDownload(key, null, null, String.valueOf(failure.getMessage()));
+                }
+            }, "artseen-download").start();
+        }
+
+        // A downloaded image the page has stored; the daily clean-up would remove it too.
+        @JavascriptInterface
+        public void deleteShared(String name) {
+            if (name != null && name.matches("note-[0-9a-f-]+\\.(jpg|png|webp|gif|avif)")) {
+                new File(sharedDirectory(), name).delete();
+            }
+        }
+
+        // The Paste button in a note. Android lets the app in front read the clipboard.
+        @JavascriptInterface
+        public String clipboardText() {
+            ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return "";
+            CharSequence text = clip.getItemAt(0).coerceToText(MainActivity.this);
+            return text == null ? "" : text.toString();
         }
 
         @JavascriptInterface

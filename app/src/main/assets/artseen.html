@@ -204,6 +204,27 @@ fieldset{margin:0;border:1px solid var(--line);border-radius:7px}
 .check input{width:17px;min-height:0}
 .artist-row{display:flex;align-items:end;gap:10px}
 .with-fix{display:flex;gap:6px;align-items:center}
+.notes{display:grid;gap:8px;margin:14px 0}
+.notes-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.notes-head h3{margin:0}
+.note{border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--white)}
+.note summary{cursor:pointer;padding:10px 30px 10px 0;display:grid;gap:2px;position:relative;list-style:none}
+.note summary::-webkit-details-marker{display:none}
+/* Chevron: points down while folded, up while open. */
+.note summary::after{content:'';position:absolute;right:6px;top:50%;width:9px;height:9px;border-right:2px solid var(--muted);
+  border-bottom:2px solid var(--muted);transform:translateY(-75%) rotate(45deg);transition:transform .15s}
+.note[open] summary::after{transform:translateY(-25%) rotate(-135deg)}
+.note[open] summary{border-bottom:1px solid var(--line);margin-bottom:6px}
+.note summary .subtle{font-size:13px}
+.note-body{overflow-wrap:anywhere;line-height:1.5;padding-bottom:4px}
+.note-body h3,.note-body h4,.note-body h5,.note-body h6{margin:16px 0 6px;font-size:17px}
+.note-body p,.note-body ul,.note-body ol,.note-body blockquote,.note-body pre{margin:8px 0}
+.note-body blockquote{border-left:3px solid var(--line);padding-left:10px;color:var(--muted)}
+.note-body pre{white-space:pre-wrap;font-size:14px;background:var(--paper);padding:8px;border-radius:6px}
+.note-photo{display:block;padding:0;border:0;background:none;min-height:0;margin:10px auto;max-width:100%}
+.note-photo img{display:block;max-width:100%;max-height:70vh;border-radius:6px}
+.note-missing{display:inline-block;color:var(--muted);font-size:14px;border:1px dashed var(--line);border-radius:6px;padding:6px 10px;margin:4px 0}
+.note .row{padding-bottom:10px}
 .with-fix input{flex:1;min-width:0}
 .case-fix{min-width:48px;padding:0 .6rem;font-weight:600;flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:-8px}
@@ -365,6 +386,20 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 <div class="dialog-foot"><button type="button" id="delete-art" hidden>Delete artwork</button><button type="submit" class="primary">Save artwork</button></div>
 </form>
 </dialog>
+<dialog id="note-dialog" aria-labelledby="note-heading">
+<form id="note-form">
+<div class="dialog-head"><h2 id="note-heading">Note</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-body">
+<fieldset id="note-about" hidden><legend>About</legend><div id="note-about-options"></div></fieldset>
+<div class="row"><button type="button" id="note-paste">Paste</button><button type="button" id="note-images">Add images</button>
+<span class="subtle" id="note-status" aria-live="polite"></span></div>
+<label>Text<textarea name="text" rows="12" placeholder="Paste a reply from ChatGPT or another assistant, or write your own. Images linked in it are saved with the note, so you can reread it offline."></textarea></label>
+<p class="error" id="note-error" role="alert" hidden></p>
+</div>
+<div class="dialog-foot"><button type="button" id="delete-note" hidden>Delete note</button><span></span><button type="submit" class="primary">Save note</button></div>
+</form>
+</dialog>
+<input id="note-files" type="file" accept="image/*" multiple hidden>
 <dialog id="group-dialog" aria-labelledby="group-heading">
 <form id="group-form">
 <div class="dialog-head"><h2 id="group-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
@@ -802,9 +837,9 @@ function upgradeWork(work, photoIds) {
 }
 function openDatabase() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('artseen-archive', 2);
+    const req = indexedDB.open('artseen-archive', 3);
     req.onupgradeneeded = event => {
-      for (const name of ['works', 'groups', 'settings', 'photos']) {
+      for (const name of ['works', 'groups', 'settings', 'photos', 'notes', 'noteImages']) {
         if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, {keyPath:'id'});
       }
       if (event.oldVersion !== 1) return;
@@ -831,7 +866,7 @@ function read(store, key) {
 }
 // Every change to artworks, visits, collections or photos also records when it happened, so the
 // backup reminder knows whether anything is missing from the last backup.
-const ARCHIVE_STORES = ['works','groups','photos'];
+const ARCHIVE_STORES = ['works','groups','photos','notes','noteImages'];
 function commit(stores, apply, change = true) {
   const changes = change && stores.some(store => ARCHIVE_STORES.includes(store));
   const time = Date.now();
@@ -1169,7 +1204,9 @@ function matches(work, search) {
   if (!search.trim()) return true;
   const associated = groups.filter(group => inGroup(work,group))
     .flatMap(group => [group.name,group.venue,group.date]);
-  const index = textKey([work.title || 'Untitled',artistOf(work),work.description,work.place?.name,...associated].join(' '));
+  // Note text without image addresses; an image's description stays searchable.
+  const notesText = [...workNotes(work), ...artistNotes(work)].map(note => note.text.replace(imagePattern(), '$1'));
+  const index = textKey([work.title || 'Untitled',artistOf(work),work.description,work.place?.name,...associated,...notesText].join(' '));
   return textKey(search).trim().split(/\s+/).every(word => index.includes(word));
 }
 function workCard(work) {
@@ -1427,12 +1464,15 @@ function bulkDelete() {
   const list = markedWorks();
   const gone = list.flatMap(work => workPhotos(work));
   if (!confirm(`Delete ${count(list.length,'artwork')}${gone.length ? ` and ${count(gone.length,'photo')}` : ''}? This cannot be undone.`)) return;
+  const goneNotes = notesFor('work', list.map(work => work.id));
   act(async () => {
-    await commit(['works','photos'], tx => {
+    await commit(['works','photos','notes','noteImages'], tx => {
       list.forEach(work => tx.objectStore('works').delete(work.id));
       gone.forEach(photo => tx.objectStore('photos').delete(photo.id));
+      dropNotes(tx, goneNotes);
     });
     forget(gone);
+    forgetNotes(goneNotes);
     const keys = new Set(list.map(work => work.id));
     works = works.filter(work => !keys.has(work.id));
     endSelecting();
@@ -1914,7 +1954,7 @@ function render() {
   const main = byId('main');
   main.innerHTML = `${active ? '<button class="back" data-action="back">← All ' + (view === 'session' ? 'visits' : 'collections') + '</button>' : ''}
     ${leadHtml(escapeHtml(title), subtitle, (gallery ? '' : groupLayoutButton()) + (action ? `<button data-action="group">${action}</button>` : ''), !active)}
-    ${active?.type === 'session' ? intakeButtons(active) + '<h3>Artworks</h3>' : ''}
+    ${active?.type === 'session' ? intakeButtons(active) + notesSection({visit:active}) + '<h3>Artworks</h3>' : ''}
     ${view === 'archive' && !active ? backupReminder() + suggestionList() : ''}
     ${gallery ? `<div class="tools"><input type="search" id="search" aria-label="Search artworks" placeholder="Search titles and descriptions…" value="${escapeHtml(query)}">
       <span class="sorting"><span class="subtle" id="result-count" aria-live="polite"></span>
@@ -1978,6 +2018,7 @@ function navigate(nextView, nextScope = '') {
   endSelecting(false);
   mapState = null;
   intakeOpen = false;
+  openNotes.clear();
   view = nextView;
   scope = nextScope;
   query = '';
@@ -2662,12 +2703,15 @@ async function mergeVisits(from, to) {
   const movedPhotos = [...photos.values()].filter(photo => photo.session === from.id).map(photo => ({...photo,session:to.id}));
   const target = {...to,venue:to.venue || from.venue || '',date:to.date || from.date || '',
     place:hasPlace(to.place) ? to.place : hasPlace(from.place) ? from.place : to.place ?? null};
-  await commit(['works','photos','groups'], tx => {
+  const movedNotes = notesFor('session', [from.id]).map(note => ({...note,ref:to.id}));
+  await commit(['works','photos','groups','notes'], tx => {
     movedWorks.forEach(work => tx.objectStore('works').put(work));
     movedPhotos.forEach(photo => tx.objectStore('photos').put(photo));
+    movedNotes.forEach(note => tx.objectStore('notes').put(note));
     tx.objectStore('groups').put(target);
     tx.objectStore('groups').delete(from.id);
   });
+  movedNotes.forEach(note => replace(notes, note));
   movedWorks.forEach(work => replace(works, work));
   movedPhotos.forEach(photo => photos.set(photo.id, photo));
   replace(groups, target);
@@ -2809,6 +2853,8 @@ function forget(list) {
 }
 const viewDialog = byId('view-dialog');
 function openView(work) {
+  // Another artwork starts with its notes folded; redrawing the same one keeps them as they were.
+  if (viewing?.id !== work.id || !viewDialog.open) openNotes.clear();
   viewing = work;
   const list = workPhotos(work);
   const cover = coverOf(list);
@@ -2826,6 +2872,7 @@ function openView(work) {
     ${cover && globalThis.ArtseenNative ? `<div class="row"><button type="button" data-share="1">Share</button>
       <button type="button" data-search="1">Search the web for this artwork</button></div>` : ''}
     ${work.description ? `<p class="view-text">${escapeHtml(work.description)}</p>` : '<p class="subtle">No description yet.</p>'}
+    ${notesSection({work})}
     <dl class="meta">
       <dt>Artist</dt><dd>${artistOf(work) ? escapeHtml(artistOf(work)) : '<span class="subtle">Not filled in</span>'}</dd>
       ${place ? `<dt>Place</dt><dd>${escapeHtml(place.name)}${place.name && place.spot ? ' · ' : ''}${place.spot ? `<button type="button" class="link" data-map="1">${place.name ? 'show on map' : coords(place.spot)}</button>` : ''}</dd>` : ''}
@@ -3057,12 +3104,15 @@ byId('delete-art').onclick = () => {
   const saved = works.find(work => work.id === artDraft.id);
   const list = saved ? workPhotos(saved) : [];
   if (!confirm(`Delete this artwork${list.length ? ` and its ${count(list.length,'photo')}` : ''}?`)) return;
+  const goneNotes = notesFor('work', [artDraft.id]);
   write(artForm,byId('art-error'),async () => {
-    await commit(['works','photos'],tx => {
+    await commit(['works','photos','notes','noteImages'],tx => {
       tx.objectStore('works').delete(artDraft.id);
       list.forEach(photo => tx.objectStore('photos').delete(photo.id));
+      dropNotes(tx, goneNotes);
     });
     forget(list);
+    forgetNotes(goneNotes);
     works = works.filter(work => work.id !== artDraft.id);
     artDialog.close();
     render();
@@ -3098,13 +3148,16 @@ function deleteGroup(group, withWorks) {
   const gone = [...waiting, ...removed.flatMap(workPhotos)];
   const updated = withWorks ? [] : members.map(work => group.type === 'session'
     ? {...work,session:''} : {...work,collections:work.collections.filter(key => key !== group.id)});
+  const goneNotes = [...notesFor('session', [group.id]), ...notesFor('work', removed.map(work => work.id))];
   write(groupForm,byId('group-error'),async () => {
-    await commit(['works','groups','photos'],tx => {
+    await commit(['works','groups','photos','notes','noteImages'],tx => {
       tx.objectStore('groups').delete(group.id);
       updated.forEach(work => tx.objectStore('works').put(work));
       removed.forEach(work => tx.objectStore('works').delete(work.id));
       gone.forEach(photo => tx.objectStore('photos').delete(photo.id));
+      dropNotes(tx, goneNotes);
     });
+    forgetNotes(goneNotes);
     groups = groups.filter(item => item.id !== group.id);
     updated.forEach(work => replace(works,work));
     works = works.filter(work => !removed.includes(work));
@@ -3113,6 +3166,414 @@ function deleteGroup(group, withWorks) {
     navigate(group.type);
     status(withWorks ? `Deleted with ${count(removed.length,'artwork')}` : 'Deleted');
   });
+}
+// ---------- Notes: what you want to remember about an artwork, its artist or a visit ----------
+// A note is Markdown text, as ChatGPT and other assistants copy their replies. Images linked in it are
+// downloaded when you save, kept in noteImages, and the links become note-image:<id>, so the note can be
+// reread offline. A note is about one thing: {about:'work'|'artist'|'session', ref}; artist notes are
+// keyed by the artist's name, so they show with every artwork by that artist.
+let notes = [], noteImages = new Map();
+const noteDialog = byId('note-dialog');
+const noteForm = byId('note-form');
+const NOTE_IMAGE = 'note-image:';
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+// ![alt](address "title"); an address may hold balanced parentheses, as Wikipedia's do.
+const MD_TARGET = String.raw`\(\s*<?((?:[^()\s<>]|\([^()\s]*\))+)>?(?:\s+"[^"]*")?\s*\)`;
+const imagePattern = () => new RegExp(String.raw`!\[([^\]]*)\]` + MD_TARGET, 'g');
+const artistKey = name => textKey(name).trim().replace(/\s+/g, ' ');
+const byNewest = (a, b) => b.added - a.added;
+const notesFor = (about, refs) => notes.filter(note => note.about === about && refs.includes(note.ref));
+const workNotes = work => notesFor('work', [work.id]).sort(byNewest);
+const artistNotes = work => work.artist && !work.artistUnknown ? notesFor('artist', [artistKey(work.artist)]).sort(byNewest) : [];
+const imageLinks = text => [...String(text).matchAll(imagePattern())].map(match => match[2]);
+const remoteImages = text => [...new Set(imageLinks(text).filter(address => /^https:\/\//i.test(address)))];
+const savedImageIds = text => imageLinks(text).filter(address => address.startsWith(NOTE_IMAGE)).map(address => address.slice(NOTE_IMAGE.length));
+const imagesOf = note => [...noteImages.values()].filter(image => image.note === note.id);
+// Notes about removed artworks or visits go with them; notes about an artist stay.
+function dropNotes(tx, list) {
+  for (const note of list) {
+    tx.objectStore('notes').delete(note.id);
+    imagesOf(note).forEach(image => tx.objectStore('noteImages').delete(image.id));
+  }
+}
+function forgetNotes(list) {
+  const keys = new Set(list.map(note => note.id));
+  notes = notes.filter(note => !keys.has(note.id));
+  for (const [key, image] of noteImages) {
+    if (!keys.has(image.note)) continue;
+    noteImages.delete(key);
+    releasePhoto(image.blob);
+  }
+}
+// ---- Markdown, the subset assistants use: headings, paragraphs, lists, quotes, code, rules,
+// bold, italics, links and images. Everything is escaped first; links open outside the app.
+function inlineMarkdown(text, refs) {
+  const tokens = [];
+  const keep = html => `\u0000${tokens.push(html) - 1}\u0000`;
+  const safeLink = (address, label) => /^https?:\/\//i.test(address)
+    ? `<a href="${escapeHtml(address)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
+  const pattern = new RegExp([
+    String.raw`(\x60+)([\s\S]+?)\1`,
+    String.raw`!\[([^\]]*)\]` + MD_TARGET,
+    String.raw`\[([^\]]+)\]` + MD_TARGET,
+    String.raw`\[([^\]]+)\]\[([^\]]*)\]`,
+    String.raw`(https?:\/\/[^\s<>()]+(?:\([^\s<>()]*\)[^\s<>()]*)*[^\s<>().,;:!?"'”’])`
+  ].join('|'), 'g');
+  const marked = text.replace(pattern, (match, ticks, code, alt, image, label, address, refLabel, ref, bare) => {
+    if (ticks) return keep(`<code>${escapeHtml(code.trim())}</code>`);
+    if (image !== undefined) return keep(noteImageHtml(image, alt));
+    if (address !== undefined) return keep(safeLink(address, escapeHtml(label)));
+    if (refLabel !== undefined) {
+      const target = refs.get((ref || refLabel).toLowerCase());
+      return target ? keep(safeLink(target, escapeHtml(refLabel))) : match;
+    }
+    return keep(safeLink(bare, escapeHtml(bare)));
+  });
+  return escapeHtml(marked)
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>')
+    .replace(/__(?=\S)([\s\S]*?\S)__/g, '<strong>$1</strong>')
+    .replace(/(?<![\p{L}\d*])\*(?=[^\s*])([\s\S]*?[^\s*])\*(?![\p{L}\d*])/gu, '<em>$1</em>')
+    .replace(/(?<![\p{L}\d_])_(?=[^\s_])([\s\S]*?[^\s_])_(?![\p{L}\d_])/gu, '<em>$1</em>')
+    .replace(/\u0000(\d+)\u0000/g, (match, index) => tokens[Number(index)]);
+}
+function noteImageHtml(address, alt) {
+  const label = escapeHtml(alt.trim() || 'Image');
+  if (!address.startsWith(NOTE_IMAGE)) {
+    return /^https:\/\//i.test(address) ? `<span class="note-missing">🖼 ${label} · not saved yet</span>` : '';
+  }
+  const key = address.slice(NOTE_IMAGE.length);
+  const image = noteImages.get(key);
+  return image ? `<button type="button" class="note-photo" data-note-photo="${escapeHtml(key)}" aria-label="Enlarge image: ${label}">
+    <img src="${photoUrl(image.blob)}" alt="${label}" loading="lazy"></button>` : `<span class="note-missing">🖼 ${label} · missing</span>`;
+}
+function renderMarkdown(text) {
+  const refs = new Map(), lines = [];
+  for (const line of String(text).replace(/\r\n?/g, '\n').split('\n')) {
+    const definition = line.match(/^\s{0,3}\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s+["'(].*["')])?\s*$/);
+    if (definition) refs.set(definition[1].toLowerCase(), definition[2]);
+    else lines.push(line);
+  }
+  let html = '', paragraph = [], list = null;
+  const inline = line => inlineMarkdown(line, refs);
+  const endParagraph = () => {
+    if (paragraph.length) html += `<p>${paragraph.map(inline).join('<br>')}</p>`;
+    paragraph = [];
+  };
+  const endList = () => {
+    if (list) html += `<${list.type}${list.start > 1 ? ` start="${list.start}"` : ''}>${list.items.map(item => `<li>${inline(item)}</li>`).join('')}</${list.type}>`;
+    list = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(\x60{3,}|~{3,})/.test(line)) {
+      endParagraph();
+      endList();
+      const fence = line.trim().slice(0, 3), code = [];
+      while (++i < lines.length && !lines[i].trim().startsWith(fence)) code.push(lines[i]);
+      html += `<pre>${escapeHtml(code.join('\n'))}</pre>`;
+      continue;
+    }
+    // Blank lines end a paragraph; assistants also put them between list items.
+    if (!line.trim()) {
+      endParagraph();
+      continue;
+    }
+    if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      endParagraph();
+      endList();
+      html += '<hr>';
+      continue;
+    }
+    const heading = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if (heading) {
+      endParagraph();
+      endList();
+      const level = Math.min(heading[1].length + 2, 6);
+      html += `<h${level}>${inline(heading[2])}</h${level}>`;
+      continue;
+    }
+    const bullet = line.match(/^\s*[-*+•]\s+(.*)$/), number = line.match(/^\s*(\d{1,9})[.)]\s+(.*)$/);
+    if (bullet || number) {
+      endParagraph();
+      const type = bullet ? 'ul' : 'ol';
+      if (list?.type !== type) {
+        endList();
+        list = {type,start:number ? Number(number[1]) : 1,items:[]};
+      }
+      list.items.push(bullet ? bullet[1] : number[2]);
+      continue;
+    }
+    if (list && !paragraph.length && /^\s{2,}\S/.test(line)) {
+      list.items[list.items.length - 1] += ` ${line.trim()}`;
+      continue;
+    }
+    endList();
+    const quote = line.match(/^\s*>\s?(.*)$/);
+    if (quote) {
+      endParagraph();
+      html += `<blockquote>${inline(quote[1])}</blockquote>`;
+      continue;
+    }
+    paragraph.push(line.trim());
+  }
+  endParagraph();
+  endList();
+  return html;
+}
+// The first line of a note, without Markdown, as its title.
+function noteTitle(note) {
+  const line = note.text.replace(imagePattern(), ' ').split('\n').map(text => text.trim()).find(Boolean) || 'Note';
+  const plain = line.replace(/^#+\s*|^[-*+>]\s+/, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').trim();
+  return plain.length > 90 ? `${plain.slice(0, 88).trim()}…` : plain || 'Note';
+}
+// ---- Showing notes: folded cards in the artwork view and on a visit's page.
+const openNotes = new Set(), noteProgress = new Map();
+function noteCard(note, about = '') {
+  const saved = savedImageIds(note.text).length, waiting = remoteImages(note.text).length;
+  const busy = noteProgress.get(note.id);
+  const details = [about, shortDate(note.added), saved && count(saved,'image'),
+    busy ? `saving images ${busy.done} of ${busy.total}…` : waiting && `${count(waiting,'image')} not saved yet`];
+  return `<details class="note" data-note="${escapeHtml(note.id)}" ${openNotes.has(note.id) ? 'open' : ''}>
+    <summary><strong>${escapeHtml(noteTitle(note))}</strong><span class="subtle">${details.filter(Boolean).map(escapeHtml).join(' · ')}</span></summary>
+    <div class="note-body">${renderMarkdown(note.text)}</div>
+    <div class="row"><button type="button" data-note-fold="1">Fold ▴</button>
+      ${waiting && !busy ? `<button type="button" data-note-fetch="${escapeHtml(note.id)}">Download images</button>` : ''}
+      <button type="button" data-note-edit="${escapeHtml(note.id)}">Edit</button></div></details>`;
+}
+function notesSection({work, visit}) {
+  const own = work ? workNotes(work) : notesFor('session', [visit.id]).sort(byNewest);
+  const artist = work ? artistNotes(work) : [];
+  const target = work ? `data-notes-work="${escapeHtml(work.id)}"` : `data-notes-visit="${escapeHtml(visit.id)}"`;
+  return `<section class="notes" ${target}><div class="notes-head">${own.length || artist.length ? '<h3>Notes</h3>' : '<span></span>'}
+    <button type="button" data-note-add="1">＋ Add note</button></div>
+    ${own.map(note => noteCard(note)).join('')}${artist.map(note => noteCard(note, `About ${artistOf(work)}`)).join('')}</section>`;
+}
+// Redraws the notes wherever they show, keeping the rest of the screen as it is.
+function refreshNotes() {
+  for (const section of document.querySelectorAll('[data-notes-work],[data-notes-visit]')) {
+    const work = works.find(item => item.id === section.dataset.notesWork);
+    const visit = groups.find(item => item.id === section.dataset.notesVisit);
+    if (work || visit) section.outerHTML = notesSection(work ? {work} : {visit});
+  }
+}
+document.addEventListener('toggle', event => {
+  const key = event.target.dataset?.note;
+  if (!key) return;
+  if (event.target.open) openNotes.add(key);
+  else openNotes.delete(key);
+}, true);
+// Where notes were opened from: the artwork in the view, or the visit on screen.
+function noteContext(element) {
+  if (element.closest('#view-body')) return {work:viewing};
+  return {visit:groups.find(group => group.id === scope && group.type === 'session')};
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-note-add],[data-note-edit],[data-note-fetch],[data-note-photo],[data-note-fold]');
+  if (!button) return;
+  const {noteAdd, noteEdit, noteFetch, notePhoto, noteFold} = button.dataset;
+  // Fold from the end of a long note, and land back on its title rather than somewhere further down.
+  if (noteFold) {
+    const card = button.closest('details.note');
+    card.open = false;
+    card.scrollIntoView({block:'nearest'});
+  }
+  if (noteAdd) openNote(null, noteContext(button));
+  if (noteEdit) openNote(notes.find(note => note.id === noteEdit), noteContext(button));
+  if (noteFetch) fetchNoteImages(noteFetch);
+  if (notePhoto) {
+    const note = notes.find(item => item.id === button.closest('[data-note]')?.dataset.note);
+    const list = note ? savedImageIds(note.text).map(key => noteImages.get(key)).filter(Boolean) : [];
+    const index = list.findIndex(image => image.id === notePhoto);
+    if (index >= 0) showPhoto(list, index, note ? noteTitle(note) : 'Note image');
+  }
+});
+// ---- The note form.
+let noteDraft = null;
+function openNote(existing, {work, visit} = {}) {
+  if (!existing && !work && !visit) return;
+  noteDraft = existing ? {...existing,fresh:new Map()} : {id:id(),added:Date.now(),fresh:new Map()};
+  const choices = [];
+  if (work) {
+    choices.push({about:'work',ref:work.id,label:`This artwork, “${work.title || 'Untitled'}”`});
+    if (work.artist && !work.artistUnknown) choices.push({about:'artist',ref:artistKey(work.artist),artist:work.artist,label:`The artist, ${work.artist}`});
+    const session = sessionOf(work);
+    if (session) choices.push({about:'session',ref:session.id,label:`The visit, ${session.name}`});
+  } else if (visit) {
+    choices.push({about:'session',ref:visit.id,label:`The visit, ${visit.name}`});
+  }
+  const current = existing && choices.findIndex(choice => choice.about === existing.about && choice.ref === existing.ref);
+  // Editing from somewhere the note is not about (an artist note seen in another place) keeps it where it is.
+  noteDraft.choices = existing && current < 0 ? [] : choices;
+  byId('note-about').hidden = noteDraft.choices.length < 2;
+  byId('note-about-options').innerHTML = noteDraft.choices.map((choice, index) => `<label class="check">
+    <input type="radio" name="about" value="${index}" ${index === (existing ? current : 0) ? 'checked' : ''}> ${escapeHtml(choice.label)}</label>`).join('');
+  field(noteForm,'text').value = existing?.text || '';
+  byId('note-heading').textContent = existing ? 'Edit note' : 'New note';
+  byId('delete-note').hidden = !existing;
+  byId('note-status').textContent = '';
+  error(byId('note-error'));
+  noteDialog.showModal();
+}
+function insertNoteText(text) {
+  const area = field(noteForm,'text');
+  const start = area.selectionStart ?? area.value.length, end = area.selectionEnd ?? start;
+  area.setRangeText(text, start, end, 'end');
+}
+// Paste: the Android app reads the clipboard itself; a browser asks for permission.
+byId('note-paste').onclick = async () => {
+  let text = '';
+  try {
+    text = globalThis.ArtseenNative?.clipboardText ? globalThis.ArtseenNative.clipboardText() : await navigator.clipboard.readText();
+  } catch {}
+  if (!text?.trim()) {
+    byId('note-status').textContent = 'Nothing to paste. Copy the reply first, or long-press the box and choose Paste.';
+    return;
+  }
+  insertNoteText(text);
+  byId('note-status').textContent = '';
+};
+byId('note-images').onclick = () => byId('note-files').click();
+byId('note-files').onchange = async event => {
+  const files = [...event.target.files];
+  event.target.value = '';
+  const added = [];
+  for (const file of files) {
+    const blob = new Blob([await file.arrayBuffer()], {type:file.type || 'image/jpeg'});
+    const image = {id:id(),note:noteDraft.id,blob,added:Date.now()};
+    noteDraft.fresh.set(image.id, image);
+    added.push(`![](${NOTE_IMAGE}${image.id})`);
+  }
+  if (added.length) insertNoteText(`\n\n${added.join('\n\n')}\n\n`);
+};
+noteForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const text = field(noteForm,'text').value.trim();
+  if (!text) {
+    error(byId('note-error'),'Paste or write something first.');
+    return;
+  }
+  const chosen = noteDraft.choices[Number(noteForm.querySelector('[name=about]:checked')?.value || 0)];
+  const {fresh, choices, ...rest} = noteDraft;
+  const item = {...rest,...(chosen && {about:chosen.about,ref:chosen.ref}),text,updated:Date.now()};
+  if (item.about === 'artist') item.artist = chosen?.artist || item.artist;
+  else delete item.artist;
+  const used = new Set(savedImageIds(text));
+  const added = [...fresh.values()].filter(image => used.has(image.id));
+  const dropped = [...noteImages.values()].filter(image => image.note === item.id && !used.has(image.id));
+  write(noteForm, byId('note-error'), async () => {
+    await commit(['notes','noteImages'], tx => {
+      tx.objectStore('notes').put(item);
+      added.forEach(image => tx.objectStore('noteImages').put(image));
+      dropped.forEach(image => tx.objectStore('noteImages').delete(image.id));
+    });
+    replace(notes, item);
+    added.forEach(image => noteImages.set(image.id, image));
+    dropped.forEach(image => {
+      noteImages.delete(image.id);
+      releasePhoto(image.blob);
+    });
+    openNotes.add(item.id);
+    noteDialog.close();
+    refreshNotes();
+    if (remoteImages(text).length) fetchNoteImages(item.id);
+    else status('Note saved');
+  });
+});
+byId('delete-note').onclick = () => {
+  const note = notes.find(item => item.id === noteDraft?.id);
+  if (!note || !confirm(`Delete the note “${noteTitle(note)}”${imagesOf(note).length ? ` and its ${count(imagesOf(note).length,'image')}` : ''}?`)) return;
+  write(noteForm, byId('note-error'), async () => {
+    await commit(['notes','noteImages'], tx => dropNotes(tx, [note]));
+    forgetNotes([note]);
+    noteDialog.close();
+    refreshNotes();
+    status('Note deleted');
+  });
+};
+// ---- Saving a note's images: the Android app downloads them (any https address, images only, up to
+// 15 MB each) and hands them over at /shared/<name>. A browser can only fetch sites that allow it.
+const downloads = new Map();
+globalThis.artseenDownloaded = (key, name, type, failure) => {
+  const job = downloads.get(key);
+  downloads.delete(key);
+  if (failure || !name) job?.reject(new Error(failure || 'Download failed'));
+  else job?.resolve({name,type});
+};
+async function downloadImage(address) {
+  const native = globalThis.ArtseenNative;
+  if (native?.downloadImage) {
+    const {name, type} = await new Promise((resolve, reject) => {
+      const key = id();
+      downloads.set(key, {resolve,reject});
+      native.downloadImage(key, address);
+    });
+    try {
+      const response = await fetch(`/shared/${encodeURIComponent(name)}`);
+      if (!response.ok) throw new Error(`${response.status}`);
+      return new Blob([await response.arrayBuffer()], {type});
+    } finally {
+      native.deleteShared?.(name);
+    }
+  }
+  const response = await fetch(address, {credentials:'omit',referrerPolicy:'no-referrer'});
+  if (!response.ok) throw new Error(`${response.status}`);
+  const blob = await response.blob();
+  if (!blob.type.startsWith('image/') || blob.size > MAX_IMAGE_BYTES) throw new Error('Not an image');
+  return blob;
+}
+async function fetchNoteImages(noteId) {
+  const note = notes.find(item => item.id === noteId);
+  const addresses = note ? remoteImages(note.text) : [];
+  if (!addresses.length || noteProgress.has(noteId)) return;
+  const busy = {done:0,total:addresses.length};
+  noteProgress.set(noteId, busy);
+  refreshNotes();
+  const saved = new Map();
+  try {
+    const queue = [...addresses];
+    // Three at a time: quick, without flooding a slow connection.
+    await Promise.all([0, 1, 2].map(async () => {
+      while (queue.length) {
+        const address = queue.shift();
+        try {
+          saved.set(address, {id:id(),note:noteId,blob:await downloadImage(address),source:address,added:Date.now()});
+        } catch (failure) {
+          console.warn('Could not save a note image', address, failure);
+        }
+        busy.done++;
+        refreshNotes();
+      }
+    }));
+    // The note may have been edited meanwhile: only links still in it are replaced.
+    const current = notes.find(item => item.id === noteId);
+    if (!current) return;
+    const used = new Map();
+    const text = current.text.replace(imagePattern(), (match, alt, address) => {
+      const image = saved.get(address);
+      if (!image) return match;
+      used.set(address, image);
+      return `![${alt}](${NOTE_IMAGE}${image.id})`;
+    });
+    const item = {...current,text};
+    if (used.size) {
+      await commit(['notes','noteImages'], tx => {
+        tx.objectStore('notes').put(item);
+        used.forEach(image => tx.objectStore('noteImages').put(image));
+      });
+      replace(notes, item);
+      used.forEach(image => noteImages.set(image.id, image));
+    }
+    const failed = addresses.length - saved.size;
+    if (!saved.size) status('Could not download the note’s images. Check the connection, then tap Download images in the note.');
+    else status(failed ? `Saved ${count(saved.size,'image')}; ${failed} could not be downloaded. Try Download images in the note later.`
+      : `Note saved with its ${count(saved.size,'image')}`);
+  } catch (failure) {
+    console.error(failure);
+    status('Could not save the note’s images. Try Download images in the note later.');
+  } finally {
+    noteProgress.delete(noteId);
+    refreshNotes();
+  }
 }
 // ---------- Backup: Export archive / Restore from backup ----------
 // A backup is a plain ZIP: artseen.json (all details) and photos/<id>.jpg, readable without artseen.
@@ -3289,7 +3750,8 @@ const exportMenu = byId('export-menu');
 const formatBytes = bytes => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} kB`
   : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
 // Photos make up nearly all of a backup.
-const backupSize = () => [...photos.values()].reduce((sum, photo) => sum + (photo.blob?.size || 0), 0) + 200 * 1024;
+const backupSize = () => [...photos.values(), ...noteImages.values()].reduce((sum, photo) => sum + (photo.blob?.size || 0), 0) + 200 * 1024;
+const noteImageFile = image => `notes/${image.id}${{'image/png':'.png','image/webp':'.webp','image/gif':'.gif','image/avif':'.avif'}[image.blob.type] || '.jpg'}`;
 // On the phone, Export asks where the backup goes: shared with an app, or saved as a file.
 function exportArchive() {
   if (reading || writing) return;
@@ -3331,19 +3793,26 @@ async function writeBackup(how) {
   }
   writing = true;
   cancelled = false;
-  const list = [...photos.values()];
+  const list = [...photos.values()], images = [...noteImages.values()];
   try {
     const zip = zipWriter(sink);
     const settings = (await read('settings')).filter(item => item.id !== 'initialized');
-    const manifest = {format:BACKUP_FORMAT,version:1,exported:new Date().toISOString(),works,groups,settings,
-      photos:list.map(({blob, thumb, ...meta}) => ({...meta,file:photoFile({id:meta.id,blob}),type:blob.type || 'image/jpeg'}))};
+    const manifest = {format:BACKUP_FORMAT,version:1,exported:new Date().toISOString(),works,groups,settings,notes,
+      photos:list.map(({blob, thumb, ...meta}) => ({...meta,file:photoFile({id:meta.id,blob}),type:blob.type || 'image/jpeg'})),
+      noteImages:images.map(({blob, ...meta}) => ({...meta,file:noteImageFile({id:meta.id,blob}),type:blob.type || 'image/jpeg'}))};
     await zip.add('artseen.json', encoder.encode(JSON.stringify(manifest)));
-    await zip.add('README.txt', encoder.encode('artseen backup. artseen.json holds artworks, visits and collections; '
-      + 'the photos folder holds every photo. Restore it with "Restore from backup" in artseen.\n'));
+    await zip.add('README.txt', encoder.encode('artseen backup. artseen.json holds artworks, visits, collections and notes '
+      + '(note text is Markdown; note-image:<id> refers to notes/<id>.*); the photos folder holds every photo and the notes folder '
+      + 'the images saved with notes. Restore it with "Restore from backup" in artseen.\n'));
     for (const [index, photo] of list.entries()) {
       if (cancelled) throw new Error('cancelled');
       progress(`Exporting photo ${index + 1} of ${list.length}…`, index, list.length);
       await zip.add(photoFile(photo), new Uint8Array(await photo.blob.arrayBuffer()));
+    }
+    for (const [index, image] of images.entries()) {
+      if (cancelled) throw new Error('cancelled');
+      progress(`Exporting note image ${index + 1} of ${images.length}…`, index, images.length);
+      await zip.add(noteImageFile(image), new Uint8Array(await image.blob.arrayBuffer()));
     }
     progress('Finishing…', list.length, list.length);
     await zip.finish();
@@ -3450,9 +3919,23 @@ async function restoreArchive(file) {
       }
       await commit(['photos'], tx => batch.forEach(photo => tx.objectStore('photos').put(photo)));
     }
-    await commit(['works','groups','settings'], tx => {
+    // Backups made before notes existed have none.
+    const images = manifest.noteImages || [];
+    for (let i = 0; i < images.length; i += 20) {
+      if (cancelled) throw new Error('cancelled');
+      progress(`Restoring note image ${Math.min(i + 20, images.length)} of ${images.length}…`, i, images.length);
+      const batch = [];
+      for (const {file:name, type, ...meta} of images.slice(i, i + 20)) {
+        const entry = entries.get(name);
+        if (!entry) { missing++; continue; }
+        batch.push({...meta,blob:new Blob([await (await entryBlob(file, entry, type)).arrayBuffer()], {type})});
+      }
+      await commit(['noteImages'], tx => batch.forEach(image => tx.objectStore('noteImages').put(image)));
+    }
+    await commit(['works','groups','settings','notes'], tx => {
       manifest.works.forEach(work => tx.objectStore('works').put(work));
       manifest.groups.forEach(group => tx.objectStore('groups').put(group));
+      (manifest.notes || []).forEach(note => tx.objectStore('notes').put(note));
       (manifest.settings || []).filter(item => item.id === 'dismissed-visits').forEach(item => {
         const keys = [...new Set([...dismissed, ...(item.keys || [])])];
         tx.objectStore('settings').put({id:'dismissed-visits',keys});
@@ -3635,7 +4118,7 @@ field(artForm,'session').onchange = () => {
   renderPhotos();
 };
 for (const type of ['input','change']) field(artForm,'placeName').addEventListener(type, renderNewVisit);
-for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,byId('photo-dialog'),byId('map-dialog')]) {
+for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,noteDialog,byId('photo-dialog'),byId('map-dialog')]) {
   dialog.querySelector('.close').onclick = () => dialog.close();
   dialog.addEventListener('cancel',event => {if (reading || writing) event.preventDefault();});
 }
@@ -3833,10 +4316,11 @@ byId('main').oninput = event => {
   renderWorks();
 };
 async function loadArchive() {
-  let stored, hidden, backup, intro, change, snooze;
-  [works,groups,stored,hidden,backup,intro,change,snooze] = await Promise.all([read('works'),read('groups'),read('photos'),
+  let stored, hidden, backup, intro, change, snooze, images;
+  [works,groups,stored,hidden,backup,intro,change,snooze,notes,images] = await Promise.all([read('works'),read('groups'),read('photos'),
     read('settings','dismissed-visits'),read('settings','last-backup'),read('settings','intro-hidden'),
-    read('settings','last-change'),read('settings','backup-snooze')]);
+    read('settings','last-change'),read('settings','backup-snooze'),read('notes'),read('noteImages')]);
+  noteImages = new Map(images.map(image => [image.id, image]));
   // Archives from before changes were recorded: the newest artwork or photo is the last known change.
   lastChange = [...works, ...stored].reduce((latest, item) => Math.max(latest, item.added || 0), change?.time || 0);
   backupSnoozed = snooze?.until || 0;
