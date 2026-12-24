@@ -203,6 +203,9 @@ fieldset{margin:0;border:1px solid var(--line);border-radius:7px}
 .check{display:flex;align-items:center;gap:8px;min-height:38px;overflow-wrap:anywhere}
 .check input{width:17px;min-height:0}
 .artist-row{display:flex;align-items:end;gap:10px}
+.with-fix{display:flex;gap:6px;align-items:center}
+.with-fix input{flex:1;min-width:0}
+.case-fix{min-width:48px;padding:0 .6rem;font-weight:600;flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:-8px}
 .chips button{min-height:36px;padding:4px 12px;border-radius:20px;background:var(--accent);border-color:transparent;font-size:14px}
 #draft-pool summary{cursor:pointer;color:var(--muted);padding:6px 0}
@@ -554,8 +557,90 @@ const LIFE_DATES = /\(?\s*(?:b\.|born|geb\.|nar\.|\*)\s*\d{4}\s*\)?|\(?\b1[5-9]\
 // "Untitled" in a few languages is a title, never a name.
 const UNTITLED = /^(?:untitled|bez názvu|ohne titel|sans titre|senza titolo|sin título|zonder titel)$/i;
 const NAME_PARTICLES = /^(?:van|von|der|den|de|da|di|du|la|le|del|y|and|&)$/i;
-// Guesses artist and title from label text: a name with life dates, or a name on the first line.
+// ---------- Capitals: labels are often set in capitals, and OCR keeps them ----------
+// Text with letters but none lowercase, such as "MIRA VALE".
+const allCaps = text => /\p{Lu}[^]*\p{Lu}/u.test(text) && !/\p{Ll}/u.test(text);
+// Roman numerals from II to XXXIX stay in capitals ("Composition VIII"); I, V and X alone are letters.
+const ROMAN = /^(?=[IVX]{2})X{0,3}(?:IX|IV|V?I{0,3})$/;
+const upperFirst = text => text.replace(/\p{L}/u, letter => letter.toUpperCase());
+// "VINCENT VAN GOGH" → "Vincent van Gogh", "JEAN-MICHEL" → "Jean-Michel", "O'KEEFFE" → "O'Keeffe",
+// "MCCARTHY" → "McCarthy", "J.M.W. TURNER" → "J.M.W. Turner".
+function nameCase(text) {
+  let first = true;
+  return text.split(/(\s+)/).map(word => {
+    if (!word.trim()) return word;
+    const opening = first;
+    first = false;
+    if (ROMAN.test(word)) return word;
+    const lower = word.toLowerCase();
+    if (!opening && NAME_PARTICLES.test(lower)) return lower;
+    const parts = lower.split(/([-'’.])/);
+    return parts.map((part, index) => {
+      if (index % 2) return part;
+      // After an apostrophe only a one-letter prefix (O', D', L') takes a capital; "ARTIST'S" stays "Artist's".
+      if (index && /['’]/.test(parts[index - 1]) && parts[index - 2].replace(/\P{L}/gu, '').length > 1) return part;
+      const cased = upperFirst(part);
+      return /^Mc\p{L}{2}/u.test(cased) ? 'Mc' + upperFirst(cased.slice(2)) : cased;
+    }).join('');
+  }).join('');
+}
+// "THE RED ROOM. STUDY II" → "The red room. Study II".
+function sentenceCase(text) {
+  return text.toLowerCase()
+    .replace(/(^|[.!?]\s+)(\P{L}*)(\p{L})/gu, (match, before, gap, letter) => before + gap + letter.toUpperCase())
+    .replace(/(?<!\p{L})[ivx]{2,}(?!\p{L})/gu, word => ROMAN.test(word.toUpperCase()) ? word.toUpperCase() : word);
+}
+// An artist in capitals takes the spelling already in your archive, or name case.
+function fixArtist(name) {
+  if (!allCaps(name)) return name;
+  const known = knownArtists().find(artist => textKey(artist) === textKey(name) && !allCaps(artist));
+  return known || nameCase(name);
+}
+const fixTitle = title => allCaps(title) ? sentenceCase(title) : title;
+// An "Aa" button beside a field in capitals: one tap fixes them, a second tap brings them back.
+const caseFixes = [];
+function addCaseFix(input, fix, wanted = () => true) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'case-fix';
+  const wrap = document.createElement('span');
+  wrap.className = 'with-fix';
+  input.replaceWith(wrap);
+  wrap.append(input, button);
+  let original = null;
+  const update = () => {
+    button.hidden = !wanted() || input.disabled || (original === null && !allCaps(input.value));
+    button.textContent = original === null ? 'Aa' : 'AA';
+    button.setAttribute('aria-label', original === null ? 'Change capitals to normal case' : 'Undo, back to capitals');
+  };
+  // Keep the keyboard open while the button is tapped.
+  button.addEventListener('pointerdown', event => event.preventDefault());
+  button.onclick = () => {
+    if (original === null) [original, input.value] = [input.value, fix(input.value)];
+    else [input.value, original] = [original, null];
+    update();
+  };
+  for (const type of ['input','change']) input.addEventListener(type, () => {
+    original = null;
+    update();
+  });
+  caseFixes.push(() => {
+    original = null;
+    update();
+  });
+  update();
+}
+// After a field is filled in by code (opening a form, reading a label).
+const refreshCaseFixes = () => caseFixes.forEach(refresh => refresh());
+// Guesses artist and title from label text, with capitals fixed.
 function guessLabel(text) {
+  const guess = readLabel(text);
+  if (guess.artist) guess.artist = fixArtist(guess.artist);
+  if (guess.title) guess.title = fixTitle(guess.title);
+  return guess;
+}
+// Reads artist and title from label text: a name with life dates, or a name on the first line.
+function readLabel(text) {
   const lines = String(text || '').split('\n').map(line => line.trim()).filter(Boolean);
   const clean = line => line.replace(/\([^)]*\)/g, '').replace(LIFE_DATES, '').replace(/[\s,;:–—-]+$/, '').trim();
   const nameLike = line => {
@@ -1193,14 +1278,16 @@ byId('main').addEventListener('contextmenu', event => {
 });
 // Asks for a name, with earlier names suggested as you type.
 const nameDialog = byId('name-dialog');
-let nameResolve = null, nameSource = () => [];
-function askName({title, label, ok, names = () => [], unknown = false}) {
+let nameResolve = null, nameSource = () => [], nameCaseFix = false;
+function askName({title, label, ok, names = () => [], unknown = false, artist = false}) {
   byId('name-heading').textContent = title;
   byId('name-label').textContent = label;
   byId('name-ok').textContent = ok;
   byId('name-unknown').hidden = !unknown;
   byId('name-chips').hidden = true;
   field(byId('name-form'),'name').value = '';
+  nameCaseFix = artist;
+  refreshCaseFixes();
   nameSource = names;
   nameDialog.showModal();
   return new Promise(resolve => {nameResolve = resolve;});
@@ -1220,6 +1307,8 @@ byId('name-form').addEventListener('submit', event => {
 byId('name-unknown').onclick = () => finishName({unknown:true});
 nameDialog.addEventListener('close', () => finishName(null));
 suggestAsYouType(field(byId('name-form'),'name'), byId('name-chips'), () => nameSource());
+// Collection names are yours to write; only artist names get the Aa button there.
+addCaseFix(field(byId('name-form'),'name'), fixArtist, () => nameCaseFix);
 // Collections, through the same chooser as visits. Resolves with an id, 'new', 'remove' or null.
 function pickCollection(title) {
   const current = groups.find(group => group.id === scope && group.type === 'collection');
@@ -1291,7 +1380,7 @@ async function bulkCollection() {
 async function bulkArtist() {
   const list = markedWorks();
   const answer = await askName({title:`Artist of ${count(list.length,'artwork')}`,label:'Artist',ok:'Set artist',
-    names:knownArtists,unknown:true});
+    names:knownArtists,unknown:true,artist:true});
   if (!answer) return;
   const changed = list.map(work => ({...work,artist:answer.unknown ? '' : answer.name,artistUnknown:!!answer.unknown}));
   act(async () => {
@@ -2021,6 +2110,7 @@ function openArt(existing, chosen = []) {
   error(byId('art-error'));
   renderPhotos();
   suggestName(field(artForm,'placeName'), artDraft.place);
+  refreshCaseFixes();
   artDialog.showModal();
   readLabels();
 }
@@ -2030,8 +2120,9 @@ function addText(text) {
   description.value = [description.value.trim(), text].filter(Boolean).join('\n\n');
   const guess = guessLabel(text);
   const title = field(artForm,'title'), artist = field(artForm,'artist');
-  if (!title.value.trim()) title.value = guess.title || firstLine(text);
+  if (!title.value.trim()) title.value = guess.title || fixTitle(firstLine(text));
   if (guess.artist && !artist.value.trim() && !field(artForm,'artistUnknown').checked) artist.value = guess.artist;
+  refreshCaseFixes();
   return true;
 }
 // Reads label photos that have no text yet; with again, reads every label photo.
@@ -3486,8 +3577,11 @@ byId('draft-pool-photos').onclick = event => {
   readLabels();
 };
 byId('ocr').onclick = () => readLabels(true);
+addCaseFix(field(artForm,'artist'), fixArtist);
+addCaseFix(field(artForm,'title'), fixTitle);
 field(artForm,'artistUnknown').onchange = event => {
   field(artForm,'artist').disabled = event.target.checked;
+  refreshCaseFixes();
   if (!event.target.checked) field(artForm,'artist').focus();
 };
 byId('place').onclick = event => {
@@ -3610,7 +3704,7 @@ async function saveAllBatches() {
       const ordered = [...batch.filter(photo => photo.kind !== 'label'), ...batch.filter(photo => photo.kind === 'label')];
       const texts = ordered.filter(photo => photo.kind === 'label' && photo.text).map(photo => photo.text.trim());
       const guess = guessLabel(texts[0]);
-      const work = {id:id(),sample:false,title:guess.title || firstLine(texts[0]),artist:guess.artist || '',artistUnknown:false,
+      const work = {id:id(),sample:false,title:guess.title || fixTitle(firstLine(texts[0])),artist:guess.artist || '',artistUnknown:false,
         description:texts.join('\n\n'),session:scope,
         collections:[],added:now - index,photos:ordered.map(photo => photo.id)};
       const spot = strip(ownSpot(photoPlace(ordered), scope));
