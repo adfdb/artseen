@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+<defs><clipPath id="eye"><path d="M23,54 C37,25 71,25 85,54 C71,83 37,83 23,54 Z"/></clipPath>
+</defs>
+<rect width="108" height="108" fill="#FBF4E4"/>
+<path d="M23,54 C37,25 71,25 85,54 C71,83 37,83 23,54 Z" fill="#FFFCF5" fill-rule="evenodd"/>
+<path d="M32,46.4 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" fill="#FFD22E" fill-rule="evenodd" clip-path="url(#eye)"/>
+<path d="M41,55 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0 Z" fill="#1747C9" fill-rule="evenodd" clip-path="url(#eye)"/>
+<path d="M47.2,53.6 a6.8,6.8 0 1,0 13.6,0 a6.8,6.8 0 1,0 -13.6,0 Z" fill="#141414" fill-rule="evenodd"/>
+<path d="M40.5,73.5 L90,51.5" fill="none" stroke="#141414" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" clip-path="url(#eye)"/>
+<path d="M23,54 C37,25 71,25 85,54 C71,83 37,83 23,54 Z" fill="none" stroke="#141414" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M58.6,41.2 L77.6,30.6 L72.6,51 Z" fill="#E5332A" fill-rule="evenodd"/>
+</svg>

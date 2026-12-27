@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="ArtseenTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#f5f3ed</item>
+        <item name="android:windowBackground">#f7f3e8</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>

@@ -111,7 +111,7 @@ public final class MainActivity extends Activity {
                 .addPathHandler("/shared/", new WebViewAssetLoader.InternalStoragePathHandler(this, sharedDirectory()))
                 .build();
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(245, 243, 237));
+        web.setBackgroundColor(Color.rgb(247, 243, 232));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
