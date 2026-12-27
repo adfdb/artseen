@@ -58,10 +58,9 @@ h3{font:22px Georgia,serif;letter-spacing:-.03em}
 .lead{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:28px}
 .caption,.subtle{color:var(--muted);overflow-wrap:anywhere}
 .lead .caption{margin-top:12px}
-.lead.compact{justify-content:flex-end;margin-bottom:16px}
+.lead.compact{justify-content:flex-start;margin-bottom:16px}
 .lead.compact:not(:has(button)){display:none}
 .lead-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.hide-intro{min-height:36px;min-width:36px;padding:2px 8px;border-color:transparent;background:transparent;color:var(--muted)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .back{margin-bottom:16px}
 .tools{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:16px 0 20px}
@@ -158,9 +157,8 @@ input[type=search]{max-width:420px}
 .group-rows .group strong{font-size:18px;margin:0 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .group-rows .group .subtle{font-size:13px}
 .group-rows .group-edit{top:50%;transform:translateY(-50%);right:8px}
-#group-layout{min-height:36px;min-width:40px;padding:2px 8px;font-size:18px;line-height:1}
-/* With the big heading hidden, nothing above needs separating from the search row. */
-.lead.compact ~ .tools{border-top:0;padding-top:0}
+/* On a tab page the search row comes first: nothing above it needs a dividing line. */
+.tab-page .tools{border-top:0;padding-top:0}
 .group-edit{position:absolute;top:10px;right:10px;padding:4px 12px;min-height:38px;font-size:13px;background:var(--paper)}
 .confirm{border:1px solid #e3a59e;background:#fcebe6;border-radius:8px;padding:12px;display:grid;gap:10px}
 .empty{padding:42px 18px;border:1px dashed var(--line);text-align:center;color:var(--muted)}
@@ -240,7 +238,7 @@ fieldset{margin:0;border:1px solid var(--line);border-radius:7px}
 .view-artist{font:20px Georgia,serif;margin-top:-6px}
 .error{color:#b3261e}
 #notice{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:10px 16px;border-radius:8px;z-index:3;max-width:calc(100% - 24px);width:max-content;margin:0}
-.map{height:max(320px,calc(100dvh - 300px));border-radius:8px;border:1px solid var(--line);background:var(--well);z-index:0}
+.map{height:max(320px,calc(100dvh - 210px));border-radius:8px;border:1px solid var(--line);background:var(--well);z-index:0}
 .pick-wrap{position:relative}
 .pick-search{display:flex;gap:8px;padding:12px clamp(14px,4vw,27px)}
 .pick-search input{flex:1;max-width:none}
@@ -269,11 +267,158 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 .visit-choice img,.visit-choice .no-cover{grid-row:span 2;width:52px;height:52px;object-fit:cover;border-radius:6px;background:var(--well)}
 .visit-choice em{font-style:normal;font-size:12px;background:var(--accent);border-radius:20px;padding:0 8px;margin-left:6px}
 [hidden]{display:none!important}
-@media(max-width:730px){.bar{flex-wrap:wrap;justify-content:space-between;gap:10px}.bar .primary{order:1}nav{order:2;width:100%;margin:0;justify-content:space-between}nav button{flex:1;padding-inline:5px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 10px}.work strong{font-size:19px}.lead{align-items:start;flex-wrap:wrap}.tools{align-items:stretch}.count{bottom:5px;right:5px}}
+@media(max-width:730px){.bar{flex-wrap:wrap;justify-content:space-between;gap:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 10px}.work strong{font-size:19px}.lead{align-items:start;flex-wrap:wrap}.tools{align-items:stretch}.count{bottom:5px;right:5px}}
 @media(max-width:375px){.fields{grid-template-columns:1fr}}
+/* ---------- Look: icons, quiet buttons, cards, bottom tabs on phones ---------- */
+:root{--tonal:#ede6d5;--tonal-hover:#e3dac4;--danger:#b3261e}
+.icon{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button:has(> .icon){display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button.icon-btn{width:44px;min-width:44px;height:44px;padding:0;border-radius:50%;gap:0}
+/* One blue button per screen; the rest are soft, without outlines. */
+button{border-color:transparent;background:var(--tonal)}
+button:hover{background:var(--tonal-hover)}
+.work,.photo-preview,nav button{background:transparent}
+.back{background:none;padding-inline:2px;color:var(--muted);margin-left:-2px}
+.back:hover{background:none;color:var(--ink)}
+.filters button{background:transparent;border-color:var(--line)}
+.filters button:not([aria-pressed="true"]):hover{background:var(--tonal)}
+.filters button[aria-pressed="true"]:hover{background:#1239a3}
+.sheet-options button:not(.primary){background:var(--white);border-color:var(--line)}
+.sheet-options button:not(.primary):hover{background:var(--tonal)}
+.sheet-options button:has(> .icon){display:grid;grid-template-columns:22px 1fr;column-gap:14px;justify-content:stretch;align-items:center}
+.sheet-options button > .icon{width:22px;height:22px}
+.sheet-options button:has(> .subtle) > .icon{grid-row:span 2}
+#delete-art,#delete-group,#delete-note,#select-bar [data-bulk="delete"]{color:var(--danger)}
+footer button{background:none;border:0;padding:4px 2px;min-height:36px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line);color:inherit}
+footer button:hover{background:none;color:var(--ink)}
+.dialog-head .close{flex:none}
+/* Toolbar: search with icon buttons; sorting and filters fold into a panel. */
+.tools{flex-wrap:nowrap;gap:8px;padding:16px 0 12px}
+.tools input[type=search]{flex:1;min-width:0;max-width:none}
+#tools-toggle{position:relative}
+#tools-toggle[aria-expanded="true"]{background:#e2e8f8}
+#tools-toggle.active::after{content:"";position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--red);border:2px solid var(--paper)}
+.tool-panel{display:grid;gap:12px;padding:4px 0 14px}
+.tool-panel .sorting{width:auto;justify-content:flex-start}
+.tool-panel .filters{margin:0}
+.sort-label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.result-line{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:0 0 16px;font-size:14px}
+.result-line .link{font-size:14px;color:var(--ink)}
+/* Visits and collections: white cards; the pencil sits on the cover. */
+.group-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.group{background:var(--white);border:0;border-radius:12px;box-shadow:0 1px 2px #1d1d1b12,0 6px 18px #1d1d1b0d}
+.group .subtle{font-size:14px}
+.group-rows .group{border-radius:10px}
+/* The pencil sits at the end of the details line, quiet until touched. */
+button.group-edit{top:auto;bottom:9px;right:8px;width:40px;min-width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;
+  background:transparent;color:var(--muted);font-size:inherit}
+button.group-edit:hover{background:var(--tonal);color:var(--ink)}
+.group-grid:not(.group-rows) .group-text .subtle{display:block;padding-right:40px}
+.group-rows button.group-edit{bottom:auto}
+/* Grid: smaller cards, two columns on a phone. */
+.group-grid.group-tiles{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}
+.group-tiles .group-text{padding:10px 12px 12px}
+.group-tiles .group strong{font-size:18px;margin-bottom:4px}
+.group-tiles .group .subtle{font-size:13px}
+.group-tiles button.group-edit{bottom:5px;right:3px;width:34px;min-width:34px;height:34px;min-height:34px}
+.group-tiles .group .subtle{padding-right:26px}
+/* Top bar: the current page's tools sit between the tabs and Add. */
+.bar-tools{display:flex;align-items:center;gap:6px}
+.bar-tools:empty{display:none}
+#map-note{margin-bottom:10px}
+.bar-tools .icon-btn{background:transparent;color:var(--muted)}
+.bar-tools .icon-btn:hover{background:var(--tonal);color:var(--ink)}
+.sheet-rule{border:0;border-top:1px solid var(--line);margin:6px 0}
+/* Photos in the artwork form: a badge on the photo, small round tools under it. */
+.photos{grid-template-columns:repeat(auto-fill,minmax(116px,1fr))}
+.photos .photo-preview{position:relative}
+.photos .badge{pointer-events:none}
+.photo-tools{display:flex;justify-content:center;gap:4px;margin-top:6px}
+.photos .photo-tools button{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;border-radius:50%}
+.photo-tools .icon{width:18px;height:18px}
+.photo-tools [aria-pressed="true"]{background:var(--yellow);color:var(--ink)}
+.photo-tools [aria-pressed="true"] .icon{fill:currentColor}
+.photo-tools [aria-pressed="true"]:disabled{opacity:1;cursor:default}
+.photo-tools [data-remove]:hover{color:var(--danger)}
+/* Artwork view: the photo edge to edge on a dark mat, the close button floating over it. */
+.viewer-bar{position:sticky;top:0;height:0;z-index:3;display:flex;justify-content:flex-end}
+.viewer-bar .close{margin:12px;background:#1d1d1b99;color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.viewer-bar .close:hover{background:#1d1d1bcc}
+#view-body{padding-top:0}
+#view-body > :first-child:not(.view-cover){margin-top:20px}
+#view-body > h2:first-child{padding-right:52px}
+#view-body h2{margin-bottom:-8px}
+.view-cover{margin:0 calc(-1 * clamp(14px,4vw,27px));width:auto;border-radius:0;background:#2a2926}
+.view-cover img{max-height:68dvh;margin:auto}
+.view-artist{margin-top:0;color:var(--muted)}
+.stepper button.icon-btn{width:40px;min-width:40px;height:40px;min-height:40px}
+.stepper{gap:6px}
+nav button{display:inline-flex;align-items:center;gap:7px}
+.tab-icon{display:inline-grid;place-items:center}
+@media(max-width:730px){
+  h1{font-size:clamp(36px,10.5vw,46px)}
+  h2{font-size:33px}
+  .bar{padding-block:12px}
+  .bar-tools{margin-left:auto}
+  /* Tabs at the bottom, within reach of a thumb. */
+  nav{position:fixed;z-index:4;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:0;width:auto;
+    padding:6px 6px calc(8px + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line)}
+  nav button{flex-direction:column;justify-content:center;gap:3px;min-height:58px;padding:4px 2px;border-radius:14px;font-size:12px;color:var(--muted)}
+  nav button:hover{background:transparent}
+  nav button[aria-current="page"]{background:transparent;color:var(--ink);font-weight:600}
+  .tab-icon{width:58px;height:30px;border-radius:15px;transition:background .15s}
+  nav button[aria-current="page"] .tab-icon{background:#e2e8f8}
+  body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  /* Add artwork floats above the tabs. */
+  #capture{position:fixed;z-index:4;right:16px;bottom:calc(90px + env(safe-area-inset-bottom));width:60px;height:60px;min-height:60px;padding:0;
+    border-radius:20px;box-shadow:0 6px 18px #1747c966}
+  #capture .icon{width:28px;height:28px;stroke-width:2.4}
+  #capture span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  footer{padding-bottom:92px}
+  #notice{bottom:calc(92px + env(safe-area-inset-bottom))}
+  body.selecting nav,body.selecting #capture,body.typing nav,body.typing #capture{display:none}
+  body.typing{padding-bottom:0}
+  .group-grid{grid-template-columns:1fr;gap:16px}
+  .group-grid:not(.group-rows):not(.group-tiles) .cover{aspect-ratio:2}
+  .group-grid.group-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .tools{flex-wrap:nowrap}
+  .map{height:max(300px,calc(100dvh - 222px))}
+}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4.5 19.5h3.8L19 8.8a2.7 2.7 0 0 0-3.8-3.8L4.5 15.7z M13.6 6.6l3.8 3.8"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+<symbol id="i-cards" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="11" rx="1.5"/><path d="M3.5 19h11"/></symbol>
+<symbol id="i-rows" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/></symbol>
+<symbol id="i-select" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.9-5.4"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7.5h9M18 7.5h2M4 16.5h3M11 16.5h9"/><circle cx="15.5" cy="7.5" r="2.5"/><circle cx="8.5" cy="16.5" r="2.5"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5.5M11 6l-6 6 6 6"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6.5 13.5L12 19l5.5-5.5"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6.5 10.5L12 5l5.5 5.5"/></symbol>
+<symbol id="i-note" viewBox="0 0 24 24"><path d="M6 3.5h8.5l4 4v13H6z M14 3.5v4.5h4.5 M9 13h6.5M9 16.5h4.5"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><circle cx="17.5" cy="5.5" r="2.5"/><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/><path d="M8.7 10.7l6.6-3.9M8.7 13.3l6.6 3.9"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3L20 20"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8.5A1.5 1.5 0 0 1 5 7h2.5l1.8-2.5h5.4L16.5 7H19a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+<symbol id="i-images" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.7"/><path d="M20.5 15.5l-4.5-4.5-8.5 8.5"/></symbol>
+<symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 15l6-6M10 9h5v5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.8 12.2V4.5a.7.7 0 0 1 .7-.7h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-6.8 6.8a1 1 0 0 1-1.4 0z"/><circle cx="8.3" cy="8.3" r="1.6"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.5v6M13.8 10.5v6"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
+<symbol id="i-visits" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8.5 3v4M15.5 3v4"/></symbol>
+<symbol id="i-visit-add" viewBox="0 0 24 24"><path d="M20.5 12V7a2 2 0 0 0-2-2h-13a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H12M3.5 10h17M8.5 3v4M15.5 3v4M18 15v6M15 18h6"/></symbol>
+<symbol id="i-collection-add" viewBox="0 0 24 24"><path d="M12 3.5H6.5a1 1 0 0 0-1 1v16l6.5-4.2 6.5 4.2V12M18 3v6M15 6h6"/></symbol>
+<symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z M9 4.5v13M15 6.5v13"/></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="9" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="5.5" rx="1.5"/><rect x="3.5" y="14.5" width="7.5" height="6" rx="1.5"/><rect x="13" y="11" width="7.5" height="9.5" rx="1.5"/></symbol>
+<symbol id="i-collections" viewBox="0 0 24 24"><path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z"/></symbol>
+</svg>
 <header><div class="bar">
 <div class="brand">
   <svg class="mark" viewBox="21 29 66 50" width="40" height="30" aria-hidden="true" focusable="false">
@@ -292,19 +437,20 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
   artseen
 </div>
 <nav aria-label="Archive sections">
-<button data-view="session" aria-current="page">Visits</button>
-<button data-view="map">Map</button>
-<button data-view="archive">Archive</button>
-<button data-view="collection">Collections</button>
+<button data-view="session" aria-current="page"><span class="tab-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-visits"/></svg></span><span>Visits</span></button>
+<button data-view="map"><span class="tab-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-map"/></svg></span><span>Map</span></button>
+<button data-view="archive"><span class="tab-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-archive"/></svg></span><span>Archive</span></button>
+<button data-view="collection"><span class="tab-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-collections"/></svg></span><span>Collections</span></button>
 </nav>
-<button id="capture" class="primary">＋ Add artwork</button>
+<div class="bar-tools" id="bar-tools"></div>
+<button id="capture" class="primary" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Add</span></button>
 </div></header>
 <main id="main" aria-busy="true">
 <p class="caption">Opening archive…</p>
 </main>
 <footer><span id="storage-note">Stored only on this device.</span>
 <button id="export">Export archive</button><button id="restore">Restore from backup</button>
-<button id="samples" hidden>Remove sample artworks</button><button id="show-intro" hidden>Show headings</button></footer>
+<button id="samples" hidden>Remove sample artworks</button></footer>
 <input id="restore-file" type="file" accept=".zip,application/zip" hidden>
 <dialog id="progress-dialog" aria-labelledby="progress-text">
 <div class="dialog-body"><p id="progress-text"></p><progress id="progress-bar" max="1" value="0"></progress></div>
@@ -323,7 +469,7 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 </div>
 <dialog id="name-dialog" class="sheet" aria-labelledby="name-heading">
 <form id="name-form">
-<div class="dialog-head"><h2 id="name-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-head"><h2 id="name-heading"></h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="dialog-body"><label><span id="name-label"></span><input name="name" maxlength="160" autocomplete="off"></label>
 <div class="chips" id="name-chips" hidden></div></div>
 <div class="dialog-foot"><button type="button" id="name-unknown" hidden>Unknown artist</button><span></span><button type="submit" class="primary" id="name-ok"></button></div>
@@ -332,16 +478,19 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 <input id="camera-files" type="file" accept="image/*" capture="environment" hidden>
 <input id="import-files" type="file" accept="image/*" multiple hidden>
 <dialog id="add-menu" class="sheet" aria-labelledby="add-heading">
-<div class="dialog-head"><h2 id="add-heading">Add artwork</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-head"><h2 id="add-heading">Add</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="sheet-options" id="add-options">
-<button type="button" class="primary" data-add-from="camera">Take photo</button>
-<button type="button" data-add-from="import"><span>Choose photos</span><span class="subtle">Keeps where each photo was taken</span></button>
-<button type="button" data-add-from="apps" data-apps hidden><span>From another app…</span><span class="subtle">Google Photos, your gallery app or Files</span></button>
-<button type="button" data-add-from="none">Without a photo</button>
+<button type="button" class="primary" data-add-from="camera"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-camera"/></svg><span>Take photo</span></button>
+<button type="button" data-add-from="import"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-images"/></svg><span>Choose photos</span><span class="subtle">Keeps where each photo was taken</span></button>
+<button type="button" data-add-from="apps" data-apps hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-apps"/></svg><span>From another app…</span><span class="subtle">Google Photos, your gallery app or Files</span></button>
+<button type="button" data-add-from="none"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-edit"/></svg><span>Artwork without a photo</span></button>
+<hr class="sheet-rule">
+<button type="button" data-add-from="visit"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-visit-add"/></svg><span>New gallery visit</span><span class="subtle">Artworks you add there that day join it</span></button>
+<button type="button" data-add-from="collection"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-collection-add"/></svg><span>New collection</span><span class="subtle">Group artworks from any visit</span></button>
 </div>
 </dialog>
 <dialog id="split-dialog" aria-labelledby="split-heading">
-<div class="dialog-head"><h2 id="split-heading">Split into separate artworks</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-head"><h2 id="split-heading">Split into separate artworks</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="dialog-body">
 <p class="subtle">Each box becomes one artwork. Tap a photo to start a new artwork from it, or tap the first photo of a box to join it to the box above. Mark label photos so their text names the artwork.</p>
 <div class="batches" id="split-rows"></div>
@@ -350,31 +499,31 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 <div class="dialog-foot"><span class="subtle" id="split-note"></span><button type="button" class="primary" id="split-ok">Split</button></div>
 </dialog>
 <dialog id="share-menu" class="sheet" aria-labelledby="share-heading">
-<div class="dialog-head"><h2 id="share-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-head"><h2 id="share-heading"></h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="sheet-options" id="share-options">
-<button type="button" class="primary" data-share-to="new"><span>New artwork</span><span class="subtle">Open the photos in a new artwork; you can split it into several later</span></button>
-<button type="button" data-share-to="visit"><span>Into a gallery visit…</span><span class="subtle">Add them to a visit’s photos to sort</span></button>
+<button type="button" class="primary" data-share-to="new"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>New artwork</span><span class="subtle">Open the photos in a new artwork; you can split it into several later</span></button>
+<button type="button" data-share-to="visit"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-visits"/></svg><span>Into a gallery visit…</span><span class="subtle">Add them to a visit’s photos to sort</span></button>
 </div>
 </dialog>
 <dialog id="export-menu" class="sheet" aria-labelledby="export-heading">
-<div class="dialog-head"><h2 id="export-heading">Export archive</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-head"><h2 id="export-heading">Export archive</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="sheet-options" id="export-options">
 <p class="subtle" id="export-size"></p>
-<button type="button" class="primary" data-export-to="share"><span>Share to an app…</span><span class="subtle">Send the backup to Google Drive, Nextcloud, email and so on</span></button>
-<button type="button" data-export-to="file"><span>Save as a file…</span><span class="subtle">Choose a folder, such as Downloads or a Drive folder</span></button>
+<button type="button" class="primary" data-export-to="share"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg><span>Share to an app…</span><span class="subtle">Send the backup to Google Drive, Nextcloud, email and so on</span></button>
+<button type="button" data-export-to="file"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file"/></svg><span>Save as a file…</span><span class="subtle">Choose a folder, such as Downloads or a Drive folder</span></button>
 </div>
 </dialog>
 <dialog id="visit-picker" class="sheet" aria-labelledby="picker-heading">
-<div class="dialog-head"><h2 id="picker-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-head"><h2 id="picker-heading"></h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="sheet-options" id="picker-options"></div>
 </dialog>
 <dialog id="art-dialog" aria-labelledby="art-heading">
 <form id="art-form">
-<div class="dialog-head"><h2 id="art-heading">Add artwork</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-head"><h2 id="art-heading">Add artwork</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="dialog-body">
 <div class="row">
-<button type="button" id="camera">Take photo</button>
-<button type="button" id="import">Choose photos</button>
+<button type="button" id="camera"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-camera"/></svg>Take photo</button>
+<button type="button" id="import"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-images"/></svg>Choose photos</button>
 <button type="button" id="import-apps" data-apps hidden>From another app…</button>
 </div>
 <div class="photos" id="photos"></div>
@@ -399,7 +548,7 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 </dialog>
 <dialog id="note-dialog" aria-labelledby="note-heading">
 <form id="note-form">
-<div class="dialog-head"><h2 id="note-heading">Note</h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-head"><h2 id="note-heading">Note</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="dialog-body">
 <fieldset id="note-about" hidden><legend>About</legend><div id="note-about-options"></div></fieldset>
 <div class="row"><button type="button" id="note-paste">Paste</button><button type="button" id="note-images">Add images</button>
@@ -413,7 +562,7 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 <input id="note-files" type="file" accept="image/*" multiple hidden>
 <dialog id="group-dialog" aria-labelledby="group-heading">
 <form id="group-form">
-<div class="dialog-head"><h2 id="group-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<div class="dialog-head"><h2 id="group-heading"></h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="dialog-body">
 <label>Name<input name="name" required maxlength="160"></label>
 <div id="session-details" class="fields">
@@ -433,15 +582,15 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 <button type="button" id="merge-group" hidden>Merge into another visit…</button></div><button type="submit" class="primary">Save</button></div>
 </form>
 </dialog>
-<dialog id="view-dialog" aria-labelledby="view-heading">
-<div class="dialog-head"><h2 id="view-heading"></h2><button type="button" class="close" aria-label="Close">✕</button></div>
+<dialog id="view-dialog" class="viewer" aria-labelledby="view-heading">
+<div class="viewer-bar"><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="dialog-body" id="view-body"></div>
-<div class="dialog-foot"><div class="stepper" id="view-stepper" hidden><button type="button" data-step="-1" aria-label="Previous artwork">‹</button>
-<span id="view-position"></span><button type="button" data-step="1" aria-label="Next artwork">›</button></div>
-<button type="button" id="visit-cover" hidden>Use as visit cover</button><button type="button" class="primary" id="edit-art">Edit</button></div>
+<div class="dialog-foot"><div class="stepper" id="view-stepper" hidden><button type="button" class="icon-btn" data-step="-1" aria-label="Previous artwork"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-prev"/></svg></button>
+<span id="view-position"></span><button type="button" class="icon-btn" data-step="1" aria-label="Next artwork"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-next"/></svg></button></div>
+<button type="button" id="visit-cover" hidden>Use as visit cover</button><button type="button" class="primary" id="edit-art"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-edit"/></svg>Edit</button></div>
 </dialog>
 <dialog id="map-dialog" aria-labelledby="map-heading">
-<div class="dialog-head"><h2 id="map-heading">Set on map</h2><button type="button" class="close" aria-label="Close map">✕</button></div>
+<div class="dialog-head"><h2 id="map-heading">Set on map</h2><button type="button" class="close icon-btn" aria-label="Close map"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <form class="pick-search" id="pick-search" role="search">
 <input type="search" name="q" aria-label="Search for a place" placeholder="Search, e.g. Kunsthalle, Prague" enterkeyhint="search">
 <button type="submit">Search</button></form>
@@ -450,14 +599,16 @@ dialog.sheet{margin:auto auto 0;width:min(480px,100%);max-width:100%;border-radi
 <div class="dialog-foot"><span class="subtle">Move the map so the pin marks the spot.</span><button type="button" class="primary" id="pick-ok">Use this position</button></div>
 </dialog>
 <dialog id="photo-dialog" aria-label="Artwork photo">
-<div class="dialog-head"><div class="stepper" id="photo-stepper"><button type="button" data-photo-step="-1" aria-label="Previous photo">‹</button>
-<span id="photo-position"></span><button type="button" data-photo-step="1" aria-label="Next photo">›</button></div><div class="row"><button type="button" id="photo-share" data-native hidden>Share</button><button type="button" id="photo-search" data-native hidden>Search the web</button><button type="button" class="close" aria-label="Close photo">✕</button></div></div>
+<div class="dialog-head"><div class="stepper" id="photo-stepper"><button type="button" class="icon-btn" data-photo-step="-1" aria-label="Previous photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-prev"/></svg></button>
+<span id="photo-position"></span><button type="button" class="icon-btn" data-photo-step="1" aria-label="Next photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-next"/></svg></button></div><div class="row"><button type="button" id="photo-share" data-native hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>Share</button><button type="button" id="photo-search" data-native hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg>Search the web</button><button type="button" class="close icon-btn" aria-label="Close photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div></div>
 <div class="zoom-frame" id="zoom-frame"><img id="full-photo" alt="" draggable="false"></div>
 <p class="subtle zoom-hint">Pinch or double-tap to zoom, drag to look around, swipe for the next photo.</p>
 </dialog>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
+// An icon from the set at the top of the page; the button around it carries the name.
+const icon = (name, extra = '') => `<svg class="icon${extra ? ' ' + extra : ''}" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
 const artForm = byId('art-form');
 const groupForm = byId('group-form');
 const artDialog = byId('art-dialog');
@@ -475,6 +626,8 @@ const count = (n, singular, plural = singular + 's') => `${n} ${n === 1 ? singul
 const groupName = type => type === 'session' ? 'gallery visit' : 'collection';
 const byTime = (a, b) => (a.taken || a.added) - (b.taken || b.added);
 const shortDate = time => new Date(time).toLocaleDateString(undefined, {day:'numeric',month:'short',year:'numeric'});
+// A visit's day ("2025-11-08") as "8 Nov 2025"; noon, so no time zone moves it to another day.
+const dayDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? shortDate(`${date}T12:00`) : date || '';
 const geoLink = place => `geo:${place.lat},${place.lon}?q=${place.lat},${place.lon}`;
 const hasPlace = place => Number.isFinite(place?.lat) && Number.isFinite(place?.lon);
 const coords = place => `${place.lat.toFixed(5)}, ${place.lon.toFixed(5)}`;
@@ -1214,7 +1367,7 @@ function inGroup(work, group) {
 function matches(work, search) {
   if (!search.trim()) return true;
   const associated = groups.filter(group => inGroup(work,group))
-    .flatMap(group => [group.name,group.venue,group.date]);
+    .flatMap(group => [group.name,group.venue,group.date,dayDate(group.date)]);
   // Note text without image addresses; an image's description stays searchable.
   const notesText = [...workNotes(work), ...artistNotes(work)].map(note => note.text.replace(imagePattern(), '$1'));
   const index = textKey([work.title || 'Untitled',artistOf(work),work.description,work.place?.name,...associated,...notesText].join(' '));
@@ -1239,6 +1392,8 @@ function workCard(work) {
 }
 // ---------- Archive filters: combine with each other and with search ----------
 const filters = {loose:false,details:false,noPlace:false,collection:''};
+// Sorting and filters sit in a panel under the search field, opened with the sliders button.
+let toolsOpen = false;
 const FILTERS = [['loose','Not in a visit'],['details','Needs details'],['noPlace','No location']];
 const filtering = () => filters.loose || filters.details || filters.noPlace || !!filters.collection;
 function passesFilters(work) {
@@ -1256,7 +1411,7 @@ function filterBar() {
     ${collections.length ? `<select id="filter-collection" aria-label="Collection"><option value="">Any collection</option>
       ${collections.map(group => `<option value="${escapeHtml(group.id)}" ${filters.collection === group.id ? 'selected' : ''}>${escapeHtml(group.name)}</option>`).join('')}
       </select>` : ''}
-    ${filtering() ? '<button type="button" data-filter="clear">Clear</button>' : ''}</div>`;
+    </div>`;
 }
 // ---------- Selecting several artworks: long-press a card, or tap Select ----------
 let selecting = false, pressedLong = false;
@@ -1365,7 +1520,7 @@ function pickCollection(title) {
   byId('picker-heading').textContent = title;
   byId('picker-options').innerHTML = choices.map(group => `<button type="button" data-pick-visit="${escapeHtml(group.id)}">
       <strong>${escapeHtml(group.name)}</strong><span class="subtle">${count(works.filter(work => work.collections.includes(group.id)).length,'artwork')}</span></button>`).join('')
-    + `<button type="button" data-pick-visit="new" class="${choices.length ? '' : 'primary'}">＋ New collection</button>`
+    + `<button type="button" data-pick-visit="new" class="${choices.length ? '' : 'primary'}">${icon('plus')}<span>New collection</span></button>`
     + (current ? `<button type="button" data-pick-visit="remove">Remove from “${escapeHtml(current.name)}”</button>` : '');
   visitPicker.showModal();
   return new Promise(resolve => {pickerResolve = resolve;});
@@ -1517,11 +1672,11 @@ let sortReversed = remembered('artseen-sort-reversed') === '1';
 const byDate = sort => sort === 'added' || sort === 'seen';
 const sortDirection = () => byDate(sortBy) ? (sortReversed ? 'Oldest first' : 'Newest first') : (sortReversed ? 'Z–A' : 'A–Z');
 const directionButton = () => `<button type="button" id="sort-direction" data-action="sort-direction"
-  aria-label="Order: ${sortDirection()}. Tap to reverse">${sortReversed ? '↑' : '↓'} ${sortDirection()}</button>`;
+  aria-label="Order: ${sortDirection()}. Tap to reverse">${icon(sortReversed ? 'up' : 'down')}${sortDirection()}</button>`;
 // Compact: small square photos without text, so many more fit on a screen.
 let compact = remembered('artseen-compact') === '1';
 const layoutButton = () => `<button type="button" id="layout" data-action="layout" aria-pressed="${compact}"
-  aria-label="Compact view" title="${compact ? 'Show titles' : 'Compact view: photos only'}">${compact ? '☰' : '▦'}</button>`;
+  aria-label="Compact view" title="${compact ? 'Show titles' : 'Compact view: photos only'}" class="icon-btn">${icon(compact ? 'rows' : 'grid')}</button>`;
 function toggleLayout() {
   compact = !compact;
   try { localStorage.setItem('artseen-compact', compact ? '1' : '0'); } catch {}
@@ -1529,7 +1684,7 @@ function toggleLayout() {
   renderWorks();
 }
 function sortControls() {
-  return `<select id="sort" aria-label="Sort by">${SORTS.map(([key, label]) => `<option value="${key}" ${sortBy === key ? 'selected' : ''}>${label}</option>`).join('')}</select>
+  return `<label class="sort-label">Sort by<select id="sort">${SORTS.map(([key, label]) => `<option value="${key}" ${sortBy === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
     ${directionButton()}`;
 }
 function toggleSortDirection() {
@@ -1603,6 +1758,7 @@ function renderWorks() {
   updateSelectBar();
   shownWorks = entries.map(work => work.id);
   byId('work-empty').hidden = entries.length > 0;
+  byId('result-clear').hidden = !(archive && filtering());
   byId('work-empty').textContent = archive && filtering() ? 'No artworks match these filters.'
     : query.trim() ? 'No artworks match your search.'
     : active?.type === 'session' ? emptyText(active) : 'Add an artwork to get started.';
@@ -1681,8 +1837,8 @@ async function readLabelTexts(keys) {
 // Top of a visit: capture buttons, always within reach.
 function intakeButtons(session) {
   return `<section class="intake-top">
-    <div class="row"><button class="primary" data-action="camera">Take photo</button><button data-action="import">Choose photos</button>
-    ${globalThis.ArtseenNative ? '<button data-action="apps">From another app…</button>' : ''}</div>
+    <div class="row"><button class="primary" data-action="camera">${icon('camera')}Take photo</button><button data-action="import">${icon('images')}Choose photos</button>
+    ${globalThis.ArtseenNative ? `<button data-action="apps">${icon('apps')}From another app…</button>` : ''}</div>
     <p class="subtle" id="intake-hint" ${unsorted(session.id).length ? 'hidden' : ''}>Photograph artworks and their labels, or choose photos you took here. They wait under Photos to sort, grouped into artworks for you to check.</p>
     </section>`;
 }
@@ -1751,7 +1907,7 @@ function pointLabel(point) {
   if (point.kind === 'visit') {
     const {group} = point;
     return `<strong>${escapeHtml(group.name)}</strong>
-      <span class="subtle">${[group.venue,group.date,count(point.count,'artwork')].filter(Boolean).map(escapeHtml).join(' · ')}</span>
+      <span class="subtle">${[group.venue,dayDate(group.date),count(point.count,'artwork')].filter(Boolean).map(escapeHtml).join(' · ')}</span>
       <button type="button" data-map-visit="${escapeHtml(group.id)}">Open visit</button>`;
   }
   return `<button type="button" class="link" data-map-art="${escapeHtml(point.work.id)}">${escapeHtml(point.work.title || 'Untitled')}</button>`;
@@ -1793,32 +1949,18 @@ function mapPopupClick(event) {
   if (button.dataset.mapVisit) navigate('session', button.dataset.mapVisit);
   if (button.dataset.mapArt) openView(works.find(work => work.id === button.dataset.mapArt));
 }
-// The big heading of a top-level section repeats the tab name, so it can be hidden for good
-// (✕ next to it) to make room. Visits and collections keep their names.
-let introHidden = false;
-function leadHtml(title, caption, actions, removable) {
-  if (removable && introHidden) return `<h1 class="sr-only">${title}</h1>
-    <div class="lead compact">${actions}</div>`;
+// The tab pages need no visible title: the tab bar already says where you are. A heading for screen
+// readers stays, with any actions in a slim row. Inside a visit or collection, its name is the heading.
+function leadHtml(title, caption, actions, tabPage) {
+  if (tabPage) return `<h1 class="sr-only">${title}</h1>${actions ? `<div class="lead compact">${actions}</div>` : ''}`;
   return `<div class="lead"><div><h1>${title}</h1>${caption ? `<p class="caption">${caption}</p>` : ''}</div>
-    <div class="lead-actions">${actions}${removable ? '<button type="button" class="hide-intro" data-action="hide-intro" aria-label="Hide these headings" title="Hide these headings">✕</button>' : ''}</div></div>`;
-}
-async function setIntroHidden(hidden) {
-  introHidden = hidden;
-  byId('show-intro').hidden = !hidden;
-  render();
-  if (hidden) status('Headings hidden. “Show headings” at the bottom brings them back.');
-  try {
-    await commit(['settings'], tx => tx.objectStore('settings').put({id:'intro-hidden',hidden}));
-  } catch (failure) {
-    console.error(failure);
-  }
+    <div class="lead-actions">${actions}</div></div>`;
 }
 function renderMap() {
   const main = byId('main');
-  main.innerHTML = `${leadHtml('Map', 'Your gallery visits and the artworks you found elsewhere.',
-    '<button data-action="locate">Show my location</button>', true)}
-    <div id="map" class="map" role="region" aria-label="Map of visits and artworks"></div>
-    <p class="subtle" id="map-note" hidden></p>`;
+  main.classList.add('tab-page');
+  main.innerHTML = `${leadHtml('Map', '', '', true)}<p class="subtle" id="map-note" hidden></p>
+    <div id="map" class="map" role="region" aria-label="Map of visits and artworks"></div>`;
   main.setAttribute('aria-busy','false');
   byId('samples').hidden = !works.some(work => work.sample);
   if (!globalThis.L) {
@@ -1947,31 +2089,36 @@ function refreshIntake() {
 function render() {
   closeMapView();
   shownWorks = [];
+  document.querySelectorAll('nav button').forEach(button => {
+    if (button.dataset.view === view) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+  byId('bar-tools').innerHTML = (view === 'session' || view === 'collection') && !scope ? groupLayoutButton()
+    : view === 'map' ? `<button type="button" class="icon-btn" data-action="locate" aria-label="Show my location" title="Show my location">${icon('locate')}</button>` : '';
   if (view === 'map') {
     renderMap();
     return;
   }
   const active = groups.find(group => group.id === scope);
   const gallery = view === 'archive' || active;
+  const archive = view === 'archive' && !active;
   const title = active?.name || {archive:'Your archive',collection:'Collections',session:'Gallery visits'}[view];
-  const subtitle = active?.type === 'session'
-    ? [active.venue,active.date].filter(Boolean).map(escapeHtml).join(' · ')
-    : view === 'archive' ? 'Art you’ve seen, and what you want to remember.' : '';
-  const action = active ? 'Edit or delete' : view === 'archive' ? '' : `New ${groupName(view)}`;
-  document.querySelectorAll('nav button').forEach(button => {
-    if (button.dataset.view === view) button.setAttribute('aria-current','page');
-    else button.removeAttribute('aria-current');
-  });
+  const subtitle = active?.type === 'session' ? [active.venue,dayDate(active.date)].filter(Boolean).map(escapeHtml).join(' · ') : '';
+  const action = active ? `${icon('edit')}Edit` : '';
   const main = byId('main');
-  main.innerHTML = `${active ? '<button class="back" data-action="back">← All ' + (view === 'session' ? 'visits' : 'collections') + '</button>' : ''}
-    ${leadHtml(escapeHtml(title), subtitle, (gallery ? '' : groupLayoutButton()) + (action ? `<button data-action="group">${action}</button>` : ''), !active)}
+  main.classList.toggle('tab-page', !active);
+  main.innerHTML = `${active ? `<button class="back" data-action="back">${icon('back')}All ${view === 'session' ? 'visits' : 'collections'}</button>` : ''}
+    ${leadHtml(escapeHtml(title), subtitle, action ? `<button data-action="group">${action}</button>` : '', !active)}
     ${active?.type === 'session' ? intakeButtons(active) + notesSection({visit:active}) + '<h3>Artworks</h3>' : ''}
     ${view === 'archive' && !active ? backupReminder() + suggestionList() : ''}
-    ${gallery ? `<div class="tools"><input type="search" id="search" aria-label="Search artworks" placeholder="Search titles and descriptions…" value="${escapeHtml(query)}">
-      <span class="sorting"><span class="subtle" id="result-count" aria-live="polite"></span>
-      ${sortControls()}
-      ${layoutButton()}<button type="button" data-action="select">Select</button></span></div>
-      ${view === 'archive' && !active ? filterBar() : ''}
+    ${gallery ? `<div class="tools"><input type="search" id="search" aria-label="Search artworks" placeholder="Search artworks…" value="${escapeHtml(query)}">
+      <button type="button" class="icon-btn${archive && filtering() ? ' active' : ''}" id="tools-toggle" data-action="tools" aria-expanded="${toolsOpen}" aria-controls="tool-panel"
+        aria-label="Sort and filter" title="Sort and filter">${icon('sliders')}</button>
+      ${layoutButton()}<button type="button" class="icon-btn" data-action="select" aria-label="Select artworks" title="Select artworks">${icon('select')}</button></div>
+      <div class="tool-panel" id="tool-panel" ${toolsOpen ? '' : 'hidden'}><span class="sorting">${sortControls()}</span>
+      ${archive ? filterBar() : ''}</div>
+      <p class="result-line"><span class="subtle" id="result-count" aria-live="polite"></span>
+      <button type="button" class="link" data-filter="clear" id="result-clear" hidden>Clear filters</button></p>
       <div class="grid" id="work-grid"></div><p class="empty" id="work-empty" hidden></p>
       ${active?.type === 'session' ? intake(active) : ''}`
       : groupList()}`;
@@ -1995,15 +2142,29 @@ function groupCover(group) {
     .map(work => coverOf(workPhotos(work))).find(Boolean);
   return latest || (group.type === 'session' ? unsorted(group.id)[0] : undefined);
 }
-// Visits and collections as compact rows (small cover, name, details) instead of big cards.
-let groupRows = remembered('artseen-group-rows') === '1';
-const groupLayoutButton = () => `<button type="button" id="group-layout" data-action="group-layout" aria-pressed="${groupRows}"
-  aria-label="Compact list" title="${groupRows ? 'Show large covers' : 'Compact list'}">${groupRows ? '▦' : '☰'}</button>`;
-function toggleGroupLayout() {
-  groupRows = !groupRows;
-  try { localStorage.setItem('artseen-group-rows', groupRows ? '1' : '0'); } catch {}
+// Visits and collections: large covers, a grid of smaller cards, or a list of rows with small covers.
+const GROUP_LAYOUTS = [['cards','Large covers'],['grid','Grid'],['rows','List']];
+let groupLayout = remembered('artseen-group-layout') || (remembered('artseen-group-rows') === '1' ? 'rows' : 'cards');
+if (!GROUP_LAYOUTS.some(([key]) => key === groupLayout)) groupLayout = 'cards';
+// One button in the top bar shows the current layout; each tap moves on to the next.
+const groupLayoutButton = () => {
+  const index = GROUP_LAYOUTS.findIndex(([key]) => key === groupLayout);
+  const [, label] = GROUP_LAYOUTS[index], [, next] = GROUP_LAYOUTS[(index + 1) % GROUP_LAYOUTS.length];
+  return `<button type="button" class="icon-btn" data-action="group-layout" aria-label="Layout: ${label}. Tap for ${next}"
+    title="${label} · tap for ${next}">${icon(groupLayout)}</button>`;
+};
+function setGroupLayout(key) {
+  groupLayout = key;
+  try { localStorage.setItem('artseen-group-layout', key); } catch {}
   render();
 }
+byId('bar-tools').onclick = event => {
+  const locate = event.target.closest('[data-action="locate"]');
+  if (locate) locateOnMap(locate);
+  if (!event.target.closest('[data-action="group-layout"]')) return;
+  const index = GROUP_LAYOUTS.findIndex(([key]) => key === groupLayout);
+  setGroupLayout(GROUP_LAYOUTS[(index + 1) % GROUP_LAYOUTS.length][0]);
+};
 function groupList() {
   const members = new Map(), waitingIn = new Map();
   const add = (map, key) => map.set(key, (map.get(key) || 0) + 1);
@@ -2013,16 +2174,16 @@ function groupList() {
   }
   for (const photo of photos.values()) if (photo.session && !photo.work) add(waitingIn, photo.session);
   const entries = groups.filter(group => group.type === view).sort((a,b) => b.date?.localeCompare(a.date || '') || a.name.localeCompare(b.name));
-  if (!entries.length) return `<p class="empty">Create a ${groupName(view)} to organize your artworks.</p>`;
-  return `<div class="grid${groupRows ? ' group-rows' : ''}">${entries.map(group => {
+  if (!entries.length) return `<p class="empty">No ${groupName(view)}s yet. Tap ＋ and choose New ${groupName(view)}.</p>`;
+  return `<div class="grid group-grid${groupLayout === 'rows' ? ' group-rows' : groupLayout === 'grid' ? ' group-tiles' : ''}">${entries.map(group => {
     const waiting = group.type === 'session' ? waitingIn.get(group.id) || 0 : 0;
     const cover = groupCover(group);
     return `<div class="group-card"><button class="group" data-group="${escapeHtml(group.id)}">
-    ${cover ? `<span class="cover"><img alt="" loading="lazy" ${thumbSrc(cover)}></span>` : groupRows ? '<span class="cover"></span>' : ''}
+    ${cover ? `<span class="cover"><img alt="" loading="lazy" ${thumbSrc(cover)}></span>` : groupLayout !== 'cards' ? '<span class="cover"></span>' : ''}
     <span class="group-text"><strong>${escapeHtml(group.name)}</strong>
-    <span class="subtle">${[group.venue,group.date,count(members.get(group.id) || 0,'artwork'),
+    <span class="subtle">${[group.venue,dayDate(group.date),count(members.get(group.id) || 0,'artwork'),
       waiting && `${waiting} to sort`].filter(Boolean).map(escapeHtml).join(' · ')}</span></span>
-    </button><button class="group-edit" data-edit-group="${escapeHtml(group.id)}" aria-label="Edit or delete ${escapeHtml(group.name)}">Edit</button></div>`;
+    </button><button class="group-edit" data-edit-group="${escapeHtml(group.id)}" aria-label="Edit or delete ${escapeHtml(group.name)}" title="Edit">${icon('edit')}</button></div>`;
   }).join('')}</div>`;
 }
 function navigate(nextView, nextScope = '') {
@@ -2082,18 +2243,18 @@ function renderNewVisit() {
   }
   const visit = newVisitFor(artDraft, field(artForm,'placeName').value.trim());
   note.textContent = `Saving creates the visit ${visitLabel(visit)}${hasPlace(visit.place) ? ' at this artwork’s map position' : ''}. `
-    + 'Artworks you add while it is open, or later that day nearby, join it. Rename it later with Edit or delete.';
+    + 'Artworks you add while it is open, or later that day nearby, join it. Rename it later with Edit.';
 }
 function renderPhotos() {
   autoPickVisit();
   byId('to-visit').hidden = artDraft.photos.length < 2;
   const cover = coverOf(artDraft.photos);
   byId('photos').innerHTML = artDraft.photos.map((photo,index) => `<figure class="${photo.kind}">
-    <button type="button" class="photo-preview" data-preview="${index}" aria-label="Enlarge photo ${index + 1}"><img ${thumbSrc(photo)}" alt=""></button>
-    <figcaption>${photo === cover ? 'Cover' : photo.kind === 'label' ? 'Label' : 'Artwork photo'}</figcaption>
-    <div class="row"><button type="button" data-kind="${index}">${photo.kind === 'label' ? 'Not a label' : 'Label'}</button>
-    ${photo.kind === 'art' && photo !== cover ? `<button type="button" data-cover="${index}" aria-label="Use photo ${index + 1} as cover">Set cover</button>` : ''}
-    <button type="button" data-remove="${index}" aria-label="Remove photo ${index + 1}">Remove</button></div>
+    <button type="button" class="photo-preview" data-preview="${index}" aria-label="Enlarge photo ${index + 1}"><img ${thumbSrc(photo)}" alt="">
+    ${photo === cover ? '<span class="badge">Cover</span>' : photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>
+    <div class="photo-tools"><button type="button" data-kind="${index}" aria-pressed="${photo.kind === 'label'}" aria-label="Label photo ${index + 1}" title="Label: its text names the artwork">${icon('tag')}</button>
+    ${photo.kind === 'art' ? `<button type="button" ${photo === cover ? `aria-pressed="true" disabled` : `data-cover="${index}"`} aria-label="${photo === cover ? `Photo ${index + 1} is the cover` : `Use photo ${index + 1} as cover`}" title="Cover">${icon('star')}</button>` : ''}
+    <button type="button" data-remove="${index}" aria-label="Remove photo ${index + 1}" title="Remove">${icon('trash')}</button></div>
     </figure>`).join('');
   const session = field(artForm,'session').value;
   const waiting = session ? unsorted(session).filter(photo => !artDraft.photos.some(item => item.id === photo.id)) : [];
@@ -2149,7 +2310,7 @@ function openArt(existing, chosen = []) {
   const sessions = groups.filter(group => group.type === 'session')
     .sort((a,b) => (b.date || '').localeCompare(a.date || '') || a.name.localeCompare(b.name));
   field(artForm,'session').replaceChildren(new Option('No gallery visit',''),new Option('＋ New visit',NEW_VISIT),
-    ...sessions.map(group => new Option(group.date ? `${group.name} · ${shortDate(group.date)}` : group.name,group.id)));
+    ...sessions.map(group => new Option(group.date ? `${group.name} · ${dayDate(group.date)}` : group.name,group.id)));
   field(artForm,'session').value = artDraft.session;
   const collections = groups.filter(group => group.type === 'collection');
   byId('collection-field').hidden = !collections.length;
@@ -2394,7 +2555,7 @@ function openGroup(existing, preset = null) {
   byId('art-places').open = false;
   byId('art-places').hidden = true;
   groupMove = preset?.move || null;
-  groupDraft = existing ? {...existing} : preset ? {id:id(),type:'session',place:preset.place} : {id:id(),type:view};
+  groupDraft = existing ? {...existing} : preset ? {id:id(),type:preset.type || 'session',place:preset.place} : {id:id(),type:view};
   // Visits saved before they had a position take one from their photos.
   if (groupDraft.type === 'session' && groupDraft.place === undefined && existing) {
     groupDraft.place = strip(photoPlace([...photos.values()].filter(photo => photo.session === existing.id)));
@@ -2469,10 +2630,10 @@ function pickVisit({title, exclude = '', date = '', spot, allowNew = true, allow
     return `<button type="button" class="visit-choice" data-pick-visit="${escapeHtml(group.id)}">
       ${cover ? `<img alt="" ${thumbSrc(cover)}>` : '<span class="no-cover"></span>'}
       <span><strong>${escapeHtml(group.name)}</strong>${tag ? `<em>${tag}</em>` : ''}</span>
-      <span class="subtle">${[group.venue,group.date && shortDate(group.date),count(works.filter(work => work.session === group.id).length,'artwork')]
+      <span class="subtle">${[group.venue,dayDate(group.date),count(works.filter(work => work.session === group.id).length,'artwork')]
         .filter(Boolean).map(escapeHtml).join(' · ')}</span></button>`;
   }).join('')
-    + (allowNew ? `<button type="button" data-pick-visit="new" class="${choices.some(choice => choice.rank) ? '' : 'primary'}">＋ New visit</button>` : '')
+    + (allowNew ? `<button type="button" data-pick-visit="new" class="${choices.some(choice => choice.rank) ? '' : 'primary'}">${icon('plus')}<span>New visit</span></button>` : '')
     + (allowNone ? '<button type="button" data-pick-visit="none">No visit</button>' : '');
   if (!choices.length && !allowNew && !allowNone) byId('picker-options').innerHTML = '<p class="subtle">There is no other visit yet.</p>';
   visitPicker.showModal();
@@ -2501,7 +2662,7 @@ async function act(save, failure = 'Could not save the change.') {
     writing = false;
   }
 }
-const visitLabel = visit => `“${visit.name}”${visit.date ? ` (${shortDate(visit.date)})` : ''}`;
+const visitLabel = visit => `“${visit.name}”${visit.date ? ` (${dayDate(visit.date)})` : ''}`;
 // In the form, Split saves your edits first, then opens the split screen for the saved artwork.
 let splitAfterSave = false;
 byId('to-visit').onclick = () => {
@@ -2874,18 +3035,19 @@ function openView(work) {
   const collections = groups.filter(group => group.type === 'collection' && work.collections.includes(group.id));
   const place = placeOf(work);
   const time = cover?.taken;
-  byId('view-heading').textContent = work.title || 'Untitled';
   byId('view-body').innerHTML = `${cover ? `<button type="button" class="view-cover" data-photo="0" aria-label="Enlarge photo">
       <img src="${photoUrl(cover.blob)}" alt=""></button>` : ''}
+    <h2 id="view-heading">${escapeHtml(work.title || 'Untitled')}</h2>
+    ${artistOf(work) ? `<p class="view-artist">${escapeHtml(artistOf(work))}</p>` : ''}
     ${viewList.length > 1 ? `<div class="pool">${viewList.slice(1).map((photo, index) => `<button type="button" data-photo="${index + 1}" aria-label="Enlarge photo ${index + 2}">
       <img alt="" loading="lazy" ${thumbSrc(photo)}>${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>`).join('')}</div>` : ''}
     ${viewList.length > 1 ? '<div class="row"><button type="button" data-split="1">Split into separate artworks…</button></div>' : ''}
-    ${cover && globalThis.ArtseenNative ? `<div class="row"><button type="button" data-share="1">Share</button>
-      <button type="button" data-search="1">Search the web for this artwork</button></div>` : ''}
+    ${cover && globalThis.ArtseenNative ? `<div class="row"><button type="button" data-share="1">${icon('share')}Share</button>
+      <button type="button" data-search="1">${icon('search')}Search the web</button></div>` : ''}
     ${work.description ? `<p class="view-text">${escapeHtml(work.description)}</p>` : '<p class="subtle">No description yet.</p>'}
     ${notesSection({work})}
     <dl class="meta">
-      <dt>Artist</dt><dd>${artistOf(work) ? escapeHtml(artistOf(work)) : '<span class="subtle">Not filled in</span>'}</dd>
+      ${artistOf(work) ? '' : '<dt>Artist</dt><dd><span class="subtle">Not filled in</span></dd>'}
       ${place ? `<dt>Place</dt><dd>${escapeHtml(place.name)}${place.name && place.spot ? ' · ' : ''}${place.spot ? `<button type="button" class="link" data-map="1">${place.name ? 'show on map' : coords(place.spot)}</button>` : ''}</dd>` : ''}
       <dt>Gallery visit</dt><dd>${session ? `<button type="button" class="link" data-visit="${escapeHtml(session.id)}">${escapeHtml(session.name)}</button> · ` : '<span class="subtle">None</span> · '}
         <button type="button" class="link" data-change-visit="1">${session ? 'Change' : 'Add to a visit'}</button></dd>
@@ -3356,7 +3518,7 @@ function notesSection({work, visit}) {
   const artist = work ? artistNotes(work) : [];
   const target = work ? `data-notes-work="${escapeHtml(work.id)}"` : `data-notes-visit="${escapeHtml(visit.id)}"`;
   return `<section class="notes" ${target}><div class="notes-head">${own.length || artist.length ? '<h3>Notes</h3>' : '<span></span>'}
-    <button type="button" data-note-add="1">＋ Add note</button></div>
+    <button type="button" data-note-add="1">${icon('note')}Add note</button></div>
     ${own.map(note => noteCard(note)).join('')}${artist.map(note => noteCard(note, `About ${artistOf(work)}`)).join('')}</section>`;
 }
 // Redraws the notes wherever they show, keeping the rest of the screen as it is.
@@ -3999,7 +4161,6 @@ function backupReminder() {
     <button class="primary" data-action="export">Export archive</button><button data-action="later">Later</button></div></div>`;
 }
 byId('export').onclick = () => exportArchive();
-byId('show-intro').onclick = () => setIntroHidden(false);
 byId('restore').onclick = () => {if (!reading && !writing) byId('restore-file').click();};
 byId('restore-file').onchange = event => {
   const [file] = event.target.files;
@@ -4146,7 +4307,8 @@ byId('add-options').onclick = event => {
   const from = event.target.closest('[data-add-from]')?.dataset.addFrom;
   if (!from) return;
   addMenu.close();
-  if (from === 'none') openArt();
+  if (from === 'visit' || from === 'collection') openGroup(null, {type:from === 'visit' ? 'session' : 'collection'});
+  else if (from === 'none') openArt();
   else choosePhotos('new', from === 'camera' ? 'camera-files' : 'import-files', from === 'apps');
 };
 document.querySelector('nav').onclick = event => {
@@ -4253,9 +4415,13 @@ byId('main').onclick = event => {
     else openView(works.find(work => work.id === art));
   }
   if (action === 'select') startSelecting();
+  if (action === 'tools') {
+    toolsOpen = !toolsOpen;
+    byId('tool-panel').hidden = !toolsOpen;
+    button.setAttribute('aria-expanded', toolsOpen);
+  }
   if (action === 'sort-direction') toggleSortDirection();
   if (action === 'layout') toggleLayout();
-  if (action === 'group-layout') toggleGroupLayout();
   if (merge !== undefined) mergeBatch(Number(merge));
   if (make !== undefined) {
     const chosen = batchesOf(scope)[Number(make)];
@@ -4266,7 +4432,6 @@ byId('main').onclick = event => {
   if (action === 'split') splitSelected();
   if (action === 'locate') locateOnMap(button);
   if (action === 'export') exportArchive();
-  if (action === 'hide-intro') setIntroHidden(true);
   if (action === 'later') {
     backupSnoozed = Date.now() + SNOOZE_MS;
     render();
@@ -4295,6 +4460,7 @@ byId('main').addEventListener('toggle', event => {
 }, true);
 function refreshFilters() {
   byId('filters').outerHTML = filterBar();
+  byId('tools-toggle')?.classList.toggle('active', filtering());
   renderWorks();
 }
 byId('main').addEventListener('click', event => {
@@ -4321,22 +4487,23 @@ byId('main').addEventListener('change', event => {
   filters.collection = event.target.value;
   refreshFilters();
 });
+// While typing, the keyboard takes the bottom of the screen: the tab bar and the add button make way.
+document.addEventListener('focusin', event => document.body.classList.toggle('typing', event.target.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea') ?? false));
+document.addEventListener('focusout', () => document.body.classList.remove('typing'));
 byId('main').oninput = event => {
   if (event.target.id !== 'search') return;
   query = event.target.value;
   renderWorks();
 };
 async function loadArchive() {
-  let stored, hidden, backup, intro, change, snooze, images;
-  [works,groups,stored,hidden,backup,intro,change,snooze,notes,images] = await Promise.all([read('works'),read('groups'),read('photos'),
-    read('settings','dismissed-visits'),read('settings','last-backup'),read('settings','intro-hidden'),
+  let stored, hidden, backup, change, snooze, images;
+  [works,groups,stored,hidden,backup,change,snooze,notes,images] = await Promise.all([read('works'),read('groups'),read('photos'),
+    read('settings','dismissed-visits'),read('settings','last-backup'),
     read('settings','last-change'),read('settings','backup-snooze'),read('notes'),read('noteImages')]);
   noteImages = new Map(images.map(image => [image.id, image]));
   // Archives from before changes were recorded: the newest artwork or photo is the last known change.
   lastChange = [...works, ...stored].reduce((latest, item) => Math.max(latest, item.added || 0), change?.time || 0);
   backupSnoozed = snooze?.until || 0;
-  introHidden = !!intro?.hidden;
-  byId('show-intro').hidden = !introHidden;
   dismissed = new Set(hidden?.keys || []);
   photos = new Map(stored.map(photo => [photo.id, photo]));
   lastBackup = backup?.time || 0;
