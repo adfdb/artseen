@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>artseen — a personal archive of the art you see</title>
+<meta name="description" content="artseen is an offline art archive for Android: photograph artworks and their labels in galleries and keep them organised by visit, on your phone.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+:root{--paper:#f7f3e8;--ink:#1d1d1b;--muted:#5e5a51;--line:#ddd5c3;--blue:#1747c9;--white:#fffcf5;--yellow:#ffd22e;--red:#e5332a;--well:#ece5d4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--blue)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 clamp(18px,4vw,40px)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:22px;padding-bottom:22px}
+.brand{display:flex;align-items:center;gap:12px;font:32px Georgia,serif;letter-spacing:-.06em;color:var(--ink);text-decoration:none}
+.brand img{width:52px;height:auto}
+header nav a{color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:.45rem 1rem;font-size:15px;white-space:nowrap}
+@media (max-width:440px){header nav .long{display:none}}
+header nav a:hover{background:var(--well)}
+.hero{padding-top:clamp(28px,6vw,70px);padding-bottom:clamp(24px,4vw,40px)}
+h1,h2,h3{font-family:Georgia,serif;font-weight:400;letter-spacing:-.035em;line-height:1.1;margin:0}
+h1{font-size:clamp(40px,7vw,76px);max-width:12ch}
+.lede{font-size:clamp(18px,2.2vw,21px);color:var(--muted);max-width:40rem;margin:22px 0 0}
+.lede strong{color:var(--ink);font-weight:500}
+.promises{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 0;padding:0;list-style:none}
+.promises li{display:flex;align-items:center;gap:9px;background:var(--white);border-radius:999px;padding:.5rem 1.05rem .5rem .8rem;
+  font-size:16px;font-weight:600;box-shadow:0 1px 2px #1d1d1b12,0 4px 12px #1d1d1b0d}
+.promises li span{width:12px;height:12px;border-radius:50%;flex:none}
+.pledge{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin:6px 0 30px}
+.pledge div{border-left:4px solid var(--blue);padding:2px 0 2px 16px}
+.pledge b{display:block;font:24px Georgia,serif;letter-spacing:-.03em;margin-bottom:4px}
+.pledge p{margin:0;color:var(--muted)}
+/* Screenshots: a row of phones that scrolls sideways, like walking along a wall. */
+.shots{display:flex;gap:clamp(16px,3vw,28px);overflow-x:auto;scroll-snap-type:x mandatory;padding:14px clamp(18px,4vw,40px) 30px;
+  margin:0 auto;max-width:1400px;scrollbar-width:thin}
+.shots figure{flex:none;width:clamp(210px,24vw,260px);margin:0;scroll-snap-align:center}
+.shots img{display:block;width:100%;height:auto;aspect-ratio:390/844;border-radius:26px;background:var(--well);
+  border:6px solid #1d1d1b;box-shadow:0 2px 4px #1d1d1b14,0 18px 40px #1d1d1b1f}
+.shots figcaption{font-size:15px;color:var(--muted);margin-top:14px;line-height:1.45}
+.shots figcaption b{display:block;color:var(--ink);font-weight:600}
+.hint{font-size:14px;color:var(--muted);text-align:center;margin:0 0 10px}
+section{padding:clamp(34px,6vw,64px) 0}
+h2{font-size:clamp(30px,4.5vw,46px);margin-bottom:28px}
+.features{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+.feature{background:var(--white);border-radius:14px;padding:22px 24px 24px;box-shadow:0 1px 2px #1d1d1b12,0 6px 18px #1d1d1b0d}
+.feature h3{font-size:23px;margin-bottom:10px}
+.feature p{margin:0;color:var(--muted)}
+.feature i{display:block;width:30px;height:6px;border-radius:3px;margin-bottom:16px}
+.get{background:var(--white);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.get p{max-width:44rem}
+.button{display:inline-block;background:var(--blue);color:var(--white);text-decoration:none;border-radius:10px;padding:.75rem 1.3rem;font-weight:500}
+.button:hover{background:#1239a3}
+code{font-size:15px;background:var(--well);padding:.1rem .35rem;border-radius:5px}
+footer{padding:34px 0 50px;font-size:14px;color:var(--muted)}
+footer ul{columns:2 240px;padding-left:18px;margin:10px 0 20px}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="./"><img src="logo.svg" alt="">artseen</a>
+  <nav><a href="https://github.com/adfdb/artseen"><span class="long">Source on </span>GitHub</a></nav>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <h1>Remember the art you see.</h1>
+  <p class="lede"><strong>artseen</strong> (say “art scene”) is a personal art archive for Android. Photograph artworks and their wall labels
+    as you walk through a gallery; artseen groups the photos into artworks, reads the labels, and keeps everything organised by visit:
+    on your phone, offline, and only for you. It is <strong>free and open source</strong>, and it will stay that way.</p>
+  <ul class="promises">
+    <li><span style="background:var(--red)"></span>Free, forever</li>
+    <li><span style="background:var(--yellow)"></span>Open source</li>
+    <li><span style="background:var(--blue)"></span>Privacy first: no account, no ads, no tracking</li>
+  </ul>
+</div>
+
+<p class="hint">Swipe or scroll sideways to see more →</p>
+<div class="shots" aria-label="Screenshots">
+  <figure><img src="screenshots/visits.webp" alt="The Visits tab: cards for gallery visits, each with a cover photo, place, date and number of artworks" loading="lazy">
+    <figcaption><b>Your gallery visits</b>Each visit with its place, date, artworks and a pin to find it on the map.</figcaption></figure>
+  <figure><img src="screenshots/visit.webp" alt="An opened visit to the Rijksmuseum with four artworks in a grid" loading="lazy">
+    <figcaption><b>A visit</b>The artworks you saw that day, ready to search, sort and filter.</figcaption></figure>
+  <figure><img src="screenshots/artwork.webp" alt="Girl with a Pearl Earring in the artwork view, with its label photo below" loading="lazy">
+    <figcaption><b>An artwork</b>Pinch to zoom into the photo; tap the label photo to see it large.</figcaption></figure>
+  <figure><img src="screenshots/artwork-notes.webp" alt="The same artwork scrolled down: Share, Search and Note buttons, the description, a note, and details" loading="lazy">
+    <figcaption><b>Details and notes</b>Share a photo, search the web for it, and keep notes about the work or the artist.</figcaption></figure>
+  <figure><img src="screenshots/sort.webp" alt="A visit’s Photos to sort: a painting and its label grouped together as one artwork" loading="lazy">
+    <figcaption><b>Photos to sort</b>Photos you take wait here, already grouped into artworks with their labels. Save them all at once.</figcaption></figure>
+  <figure><img src="screenshots/archive.webp" alt="The Archive tab: all artworks in a grid with titles, artists and visits" loading="lazy">
+    <figcaption><b>The archive</b>Everything you have seen, in one place. Tap the tab again for a compact grid.</figcaption></figure>
+  <figure><img src="screenshots/map.webp" alt="The Map tab: pins for visits in London, Paris, the Netherlands and Vienna on an OpenStreetMap map" loading="lazy">
+    <figcaption><b>The map</b>Where you saw it: visits and artworks on an OpenStreetMap map.</figcaption></figure>
+</div>
+
+<section><div class="wrap">
+  <h2>Made for walking through a gallery</h2>
+  <div class="features">
+    <div class="feature"><i style="background:var(--red)"></i><h3>Photograph, sort later</h3>
+      <p>Take photos of artworks and their labels without stopping. They wait under the visit’s Photos to sort, grouped by when you took them, and become artworks in one go.</p></div>
+    <div class="feature"><i style="background:var(--yellow)"></i><h3>Labels read for you</h3>
+      <p>Mark a photo as a label and its text is read on the phone, with no internet needed, to fill in the title, artist and description.</p></div>
+    <div class="feature"><i style="background:var(--blue)"></i><h3>Visits, collections, map</h3>
+      <p>Artworks join the visit of that day and place by themselves. Gather favourites into collections, and see where you saw everything on the map.</p></div>
+    <div class="feature"><i style="background:var(--blue)"></i><h3>Notes that stay</h3>
+      <p>Paste what you learned, from a guide, a book or an AI assistant, as a note about an artwork, an artist or a visit. Formatting is kept, and linked images are saved for offline reading.</p></div>
+    <div class="feature"><i style="background:var(--red)"></i><h3>Privacy by design</h3>
+      <p>No account, no cloud, no ads and no tracking. The archive lives only on your phone. The network is used for map tiles, place search and note images, and when you tap Share or Search.</p></div>
+    <div class="feature"><i style="background:var(--yellow)"></i><h3>Yours to keep</h3>
+      <p>Export the whole archive as one ZIP file: all details in a JSON file and every photo in a folder, readable without artseen. Restore it whenever you like.</p></div>
+  </div>
+</div></section>
+
+<section class="get"><div class="wrap">
+  <h2>Free, open, and built for privacy. For good.</h2>
+  <div class="pledge">
+    <div><b>Free, and it stays free</b><p>No price, no subscription, no in-app purchases, no “pro” version. artseen will always be free.</p></div>
+    <div style="border-color:var(--yellow)"><b>Open source</b><p>Every line of code is public under the MIT licence: read it, check it, build it yourself, or improve it.</p></div>
+    <div style="border-color:var(--red)"><b>Your privacy</b><p>Your archive stays on your phone. No account, no ads, no analytics: nothing about you or your art is collected.</p></div>
+  </div>
+  <p>artseen runs on Android 8.0 or newer, on 64-bit ARM phones (almost every phone since about 2017).
+    For now, build it from the source with Android Studio; the README explains how.</p>
+  <p><a class="button" href="https://github.com/adfdb/artseen">artseen on GitHub</a></p>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <p>The screenshots are of the app itself. The visits in them are made up; the artworks are public-domain reproductions from Wikimedia Commons,
+    shown as if photographed on a gallery wall:</p>
+  <ul>
+    <li><a href="https://commons.wikimedia.org/wiki/File:La_ronda_de_noche,_por_Rembrandt_van_Rijn.jpg">The Night Watch</a>, Rembrandt van Rijn</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Johannes_Vermeer_-_Het_melkmeisje_-_Google_Art_Project.png">The Milkmaid</a>, Johannes Vermeer</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Rembrandt_Harmensz._van_Rijn_-_Portret_van_een_paar_als_oudtestamentische_figuren,_genaamd_%27Het_Joodse_bruidje%27_-_Google_Art_Project.jpg">The Jewish Bride</a>, Rembrandt van Rijn</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Johannes_Vermeer_-_Gezicht_op_huizen_in_Delft,_bekend_als_%27Het_straatje%27_-_Google_Art_Project.jpg">The Little Street</a>, Johannes Vermeer</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg">Girl with a Pearl Earring</a>, Johannes Vermeer</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Vermeer-view-of-delft.jpg">View of Delft</a>, Johannes Vermeer</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Fabritius-vink.jpg">The Goldfinch</a>, Carel Fabritius</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Rembrandt_-_The_Anatomy_Lesson_of_Dr_Nicolaes_Tulp.jpg">The Anatomy Lesson of Dr Nicolaes Tulp</a>, Rembrandt van Rijn</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:The_Arnolfini_portrait_(1434).jpg">The Arnolfini Portrait</a>, Jan van Eyck</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:The_Fighting_Temeraire,_JMW_Turner,_National_Gallery.jpg">The Fighting Temeraire</a>, J. M. W. Turner</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:John_Constable_-_The_Hay_Wain_(1821)_-_National_Gallery.jpg">The Hay Wain</a>, John Constable</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Baigneurs_a_Asnieres.jpg">Bathers at Asnières</a>, Georges Seurat</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Renoir,_Pierre-Auguste_-_Dance_at_Le_Moulin_de_la_Galette,_1876.jpg">Bal du moulin de la Galette</a>, Pierre-Auguste Renoir</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Vincent_van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg">Starry Night Over the Rhône</a>, Vincent van Gogh</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Whistlers_Mother_high_res.jpg">Arrangement in Grey and Black No. 1</a>, James McNeill Whistler</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_Hunters_in_the_Snow_(Winter)_-_Google_Art_Project.jpg">The Hunters in the Snow</a>, Pieter Bruegel the Elder</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_The_Tower_of_Babel_(Vienna)_-_Google_Art_Project_-_edited.jpg">The Tower of Babel</a>, Pieter Bruegel the Elder</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_Peasant_Wedding_-_Google_Art_Project_2.jpg">The Peasant Wedding</a>, Pieter Bruegel the Elder</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:The_Kiss_-_Gustav_Klimt_-_Google_Cultural_Institute.jpg">The Kiss</a>, Gustav Klimt</li>
+  </ul>
+  <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. artseen © 2026 adfdb, MIT licence.</p>
+</div></footer>
+</body>
+</html>

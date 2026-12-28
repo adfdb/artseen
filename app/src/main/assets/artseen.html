@@ -339,6 +339,7 @@ button.group-edit:hover{background:var(--tonal);color:var(--ink)}
 .group-map{display:inline-flex;vertical-align:middle;padding:9px;margin:-9px -6px -9px -5px;border-radius:50%;color:var(--blue);cursor:pointer}
 .group-map:hover{background:var(--tonal)}
 .group-map .icon{width:18px;height:18px}
+.nowrap{white-space:nowrap}
 .map-link{display:inline-flex;align-items:center;gap:3px;vertical-align:baseline;color:inherit}
 .map-link .icon{width:16px;height:16px;align-self:center}
 /* Top bar: the current page's tools sit between the tabs and Add. */
@@ -2137,9 +2138,11 @@ function render() {
   const gallery = view === 'archive' || active;
   const archive = view === 'archive' && !active;
   const title = active?.name || {archive:'Your archive',collection:'Collections',session:'Gallery visits'}[view];
-  const subtitle = active?.type === 'session' ? [...[active.venue,dayDate(active.date)].filter(Boolean).map(escapeHtml),
-    visitSpot(active) && `<button type="button" class="link map-link" data-visit-map="${escapeHtml(active.id)}">${icon('pin')}show on map</button>`]
-    .filter(Boolean).join(' · ') : '';
+  // The map link gets a line of its own under the venue and date: on a phone the three do not fit on one.
+  const mapLink = active?.type === 'session' && visitSpot(active)
+    ? `<button type="button" class="link map-link" data-visit-map="${escapeHtml(active.id)}">${icon('pin')}show on map</button>` : '';
+  const placeDate = active?.type === 'session' ? [active.venue,dayDate(active.date)].filter(Boolean).map(escapeHtml).join(' · ') : '';
+  const subtitle = [placeDate, mapLink].filter(Boolean).join('<br>');
   const kind = active?.type === 'session' ? 'visit' : 'collection';
   const action = active ? `<button class="icon-btn" data-action="group" aria-label="Edit ${kind}" title="Edit ${kind}">${icon('edit')}</button>` : '';
   const main = byId('main');
@@ -2226,9 +2229,12 @@ function groupList() {
     return `<div class="group-card"><button class="group" data-group="${escapeHtml(group.id)}">
     ${cover ? `<span class="cover"><img alt="" loading="lazy" ${thumbSrc(cover)}></span>` : groupLayout !== 'cards' ? '<span class="cover"></span>' : ''}
     <span class="group-text"><strong>${escapeHtml(group.name)}</strong>
-    <span class="subtle">${[group.venue,dayDate(group.date)].filter(Boolean).map(escapeHtml).concat(escapeHtml(count(members.get(group.id) || 0,'artwork'))
+    <span class="subtle">${[group.venue,dayDate(group.date)].filter(Boolean).map(escapeHtml).concat(
       // Inside the card's button, so not a button itself; the visit's page has the same as a real link.
-      + (group.type === 'session' && visitSpot(group) ? ` <span class="group-map" data-visit-map="${escapeHtml(group.id)}" aria-hidden="true" title="Show on map">${icon('pin')}</span>` : ''),
+      // The pin wraps together with the count rather than onto a line of its own.
+      group.type === 'session' && visitSpot(group)
+        ? `<span class="nowrap">${escapeHtml(count(members.get(group.id) || 0,'artwork'))} <span class="group-map" data-visit-map="${escapeHtml(group.id)}" aria-hidden="true" title="Show on map">${icon('pin')}</span></span>`
+        : escapeHtml(count(members.get(group.id) || 0,'artwork')),
       waiting ? escapeHtml(`${waiting} to sort`) : []).join(' · ')}</span></span>
     </button><button class="group-edit" data-edit-group="${escapeHtml(group.id)}" aria-label="Edit or delete ${escapeHtml(group.name)}" title="Edit">${icon('edit')}</button></div>`;
   }).join('')}</div>`;
