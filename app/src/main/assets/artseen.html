@@ -105,9 +105,6 @@ body.selecting #notice{bottom:130px}
 .filters button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:var(--white)}
 .filters select{width:auto;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px}
 .intake{display:grid;gap:12px;margin-bottom:34px}
-.visit-actions{display:flex;align-items:center;gap:8px;margin:0 0 12px}
-.visit-actions button{min-height:40px;padding:.45rem .9rem}
-.visit-actions button.icon-btn{width:40px;min-width:40px;height:40px;padding:0}
 .jumps{display:contents}
 #visit-notes{margin-top:34px;border-top:1px solid var(--line);padding-top:16px}
 details.intake{margin:34px 0 0;border-top:1px solid var(--line);padding-top:16px}
@@ -128,6 +125,7 @@ details.intake[open] > summary{margin-bottom:12px}
 .batch-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .batch-head strong{font:18px Georgia,serif;margin-right:auto;overflow-wrap:anywhere}
 .batch-head button,.intake .row button{min-height:40px}
+.batch-head button.icon-btn{width:40px;min-width:40px;height:40px}
 .view-cover{display:block;width:100%;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--well)}
 .view-cover img{display:block;width:100%;max-height:60dvh;object-fit:contain}
 .view-text{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -185,6 +183,8 @@ form{margin:0}
 .dialog-foot{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);flex-wrap:wrap}
 .dialog-body{display:grid;gap:16px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.view-actions{flex-wrap:nowrap}
+.view-actions button{flex:1 1 0;min-width:0;padding-inline:.6rem}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 label{display:grid;gap:4px;font-size:13px;min-width:0}
 textarea{resize:vertical}
@@ -340,16 +340,17 @@ button.group-edit:hover{background:var(--tonal);color:var(--ink)}
 .bar-tools .icon-btn{background:transparent;color:var(--muted)}
 .bar-tools .icon-btn:hover{background:var(--tonal);color:var(--ink)}
 .sheet-rule{border:0;border-top:1px solid var(--line);margin:6px 0}
-/* Photos in the artwork form: a badge on the photo, small round tools under it. */
+.sheet-where{margin:0 0 4px}
+/* Photos in the artwork form: badges on the photo, small round tools under it (the active ones highlighted). */
 .photos{grid-template-columns:repeat(auto-fill,minmax(116px,1fr))}
 .photos .photo-preview{position:relative}
-.photos .badge{pointer-events:none}
+.photos .badges{position:absolute;left:4px;top:4px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
+.photos .badges .badge{position:static}
 .photo-tools{display:flex;justify-content:center;gap:4px;margin-top:6px}
 .photos .photo-tools button{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;border-radius:50%}
 .photo-tools .icon{width:18px;height:18px}
 .photo-tools [aria-pressed="true"]{background:var(--yellow);color:var(--ink)}
 .photo-tools [aria-pressed="true"] .icon{fill:currentColor}
-.photo-tools [aria-pressed="true"]:disabled{opacity:1;cursor:default}
 .photo-tools [data-remove]:hover{color:var(--danger)}
 /* Artwork view: the photo edge to edge on a dark mat, the close button floating over it. */
 .viewer-bar{position:sticky;top:0;height:0;z-index:3;display:flex;justify-content:flex-end}
@@ -361,6 +362,10 @@ button.group-edit:hover{background:var(--tonal);color:var(--ink)}
 #view-body h2{margin-bottom:-8px}
 .view-cover{margin:0 calc(-1 * clamp(14px,4vw,27px));width:auto;border-radius:0;background:#2a2926}
 .view-cover img{max-height:68dvh;margin:auto}
+.view-cover{touch-action:pan-y}
+@media (hover:hover){.view-cover{cursor:zoom-in}}
+.view-cover.zoomed{touch-action:none}
+.view-cover img{transform-origin:center}
 .view-artist{margin-top:0;color:var(--muted)}
 .stepper button.icon-btn{width:40px;min-width:40px;height:40px;min-height:40px}
 .stepper{gap:6px}
@@ -491,10 +496,12 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <dialog id="add-menu" class="sheet" aria-labelledby="add-heading">
 <div class="dialog-head"><h2 id="add-heading">Add</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="sheet-options" id="add-options">
+<p class="subtle sheet-where" id="add-where" hidden>Photos wait under Photos to sort, grouped into artworks for you to check.</p>
 <button type="button" class="primary" data-add-from="camera"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-camera"/></svg><span>Take photo</span></button>
 <button type="button" data-add-from="import"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-images"/></svg><span>Choose photos</span><span class="subtle">Keeps where each photo was taken</span></button>
 <button type="button" data-add-from="apps" data-apps hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-apps"/></svg><span>From another app…</span><span class="subtle">Google Photos, your gallery app or Files</span></button>
 <button type="button" data-add-from="none"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-edit"/></svg><span>Artwork without a photo</span></button>
+<button type="button" data-add-from="note" data-in-visit hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-note"/></svg><span>Add note</span><span class="subtle">About this visit</span></button>
 <hr class="sheet-rule">
 <button type="button" data-add-from="visit"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-visit-add"/></svg><span>New gallery visit</span><span class="subtle">Artworks you add there that day join it</span></button>
 <button type="button" data-add-from="collection"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-collection-add"/></svg><span>New collection</span><span class="subtle">Group artworks from any visit</span></button>
@@ -1365,7 +1372,8 @@ async function recognize(blob) {
   });
 }
 const workPhotos = work => work.photos.map(key => photos.get(key)).filter(Boolean);
-const coverOf = list => list.find(photo => photo.kind === 'art') || list[0];
+// The cover is the photo you starred; before you choose, the first photo that is not a label.
+const coverOf = list => list.find(photo => photo.cover) || list.find(photo => photo.kind === 'art') || list[0];
 const located = list => list.find(photo => photo.kind === 'art' && hasPlace(photo)) || list.find(hasPlace);
 function photoPlace(list) {
   const spot = located(list);
@@ -1775,7 +1783,7 @@ function renderWorks() {
     : active?.type === 'session' ? emptyText(active) : 'Add an artwork to get started.';
 }
 const emptyText = session => unsorted(session.id).length ? 'Sort the photos under Photos to sort into artworks.'
-  : 'Photograph artworks and their labels, or choose photos you took here. They wait under Photos to sort, grouped into artworks for you to check.';
+  : 'Tap ＋ to photograph artworks and their labels, or to choose photos you took here. They wait under Photos to sort, grouped into artworks for you to check.';
 // Unsorted photos of a visit, grouped into suggested artworks, in the order they were taken.
 function batchesOf(session) {
   const map = new Map();
@@ -1845,13 +1853,6 @@ async function readLabelTexts(keys) {
     refreshIntake();
   }
 }
-// Top of a visit: one slim row of capture buttons and a note, so the artworks start high on the screen.
-function intakeButtons() {
-  return `<div class="visit-actions"><button class="primary" data-action="camera">${icon('camera')}Take photo</button>
-    <button data-action="import" aria-label="Choose photos">${icon('images')}Choose</button>
-    ${globalThis.ArtseenNative ? `<button class="icon-btn" data-action="apps" aria-label="From another app…" title="From another app…">${icon('apps')}</button>` : ''}
-    <button class="icon-btn" data-note-add="1" aria-label="Add note" title="Add note">${icon('note')}</button></div>`;
-}
 // Beside the artwork count: how many photos wait to be sorted and how many notes sit further down, as jumps.
 function visitJumps(session) {
   const waiting = unsorted(session.id).length, written = notesFor('session', [session.id]).length;
@@ -1875,7 +1876,7 @@ function intake(session) {
     <summary><h3>Photos to sort · ${total}</h3></summary>
     ${total ? `
     ${labelling ? `<p class="subtle" aria-live="polite">Reading labels ${labelling.done} of ${labelling.total}…</p>`
-      : `<p class="subtle">Grouped into ${count(batches.length,'artwork')} by when you took them. Select photos to move them into a new group, or mark the label photos so their text becomes the title.</p>`}
+      : `<p class="subtle">Grouped into ${count(batches.length,'artwork')} by when you took them. Tap photos to select them: move them into a new group, mark the label photos so their text becomes the title, or delete them.</p>`}
     ${chosen.length ? `<div class="row"><button class="primary" data-action="split" ${busy}>Make new group</button>
       <button data-action="label" ${busy}>${allLabels ? 'Not a label' : 'Mark as label'}</button>
       <button data-action="delete-photos" ${busy}>Delete</button>
@@ -1887,7 +1888,8 @@ function intake(session) {
       const heading = [guess.artist, guess.title].filter(Boolean).join(' · ');
       return `<div class="batch"><div class="batch-head"><strong>${escapeHtml(heading || (batch.some(photo => photo.kind === 'label') ? 'Label' : 'No label'))}</strong>
         ${index ? `<button data-merge="${index}" ${busy} aria-label="Merge with the group above">Merge ↑</button>` : ''}
-        <button data-make="${index}" ${busy}>Edit &amp; save</button></div>
+        <button class="icon-btn" data-make="${index}" ${busy} aria-label="Edit and save as an artwork" title="Edit and save as an artwork">${icon('edit')}</button>
+        <button class="icon-btn" data-drop="${index}" ${busy} aria-label="Delete this group's photos" title="Delete these photos">${icon('trash')}</button></div>
         <div class="pool">${batch.map(photo => `<button data-pick="${escapeHtml(photo.id)}" aria-pressed="${selected.includes(photo.id)}"
           aria-label="${photo.kind === 'label' ? 'Label photo' : 'Photo'} ${escapeHtml(shortDate(photo.taken || photo.added))}">
           <img alt="" loading="lazy" ${thumbSrc(photo)}>${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>`).join('')}</div></div>`;
@@ -2131,7 +2133,6 @@ function render() {
   main.classList.toggle('tab-page', !active);
   main.innerHTML = `${active ? `<button class="back" data-action="back">${icon('back')}All ${view === 'session' ? 'visits' : 'collections'}</button>` : ''}
     ${leadHtml(escapeHtml(title), subtitle, action, active ? null : true)}
-    ${active?.type === 'session' ? intakeButtons() : ''}
     ${view === 'archive' && !active ? backupReminder() + suggestionList() : ''}
     ${gallery ? `<div class="tools"><input type="search" id="search" aria-label="Search artworks" placeholder="Search artworks…" value="${escapeHtml(query)}">
       <button type="button" class="icon-btn${archive && filtering() ? ' active' : ''}" id="tools-toggle" data-action="tools" aria-expanded="${toolsOpen}" aria-controls="tool-panel"
@@ -2275,9 +2276,9 @@ function renderPhotos() {
   const cover = coverOf(artDraft.photos);
   byId('photos').innerHTML = artDraft.photos.map((photo,index) => `<figure class="${photo.kind}">
     <button type="button" class="photo-preview" data-preview="${index}" aria-label="Enlarge photo ${index + 1}"><img ${thumbSrc(photo)}" alt="">
-    ${photo === cover ? '<span class="badge">Cover</span>' : photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>
+    <span class="badges">${photo === cover ? '<span class="badge">Cover</span>' : ''}${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</span></button>
     <div class="photo-tools"><button type="button" data-kind="${index}" aria-pressed="${photo.kind === 'label'}" aria-label="Label photo ${index + 1}" title="Label: its text names the artwork">${icon('tag')}</button>
-    ${photo.kind === 'art' ? `<button type="button" ${photo === cover ? `aria-pressed="true" disabled` : `data-cover="${index}"`} aria-label="${photo === cover ? `Photo ${index + 1} is the cover` : `Use photo ${index + 1} as cover`}" title="Cover">${icon('star')}</button>` : ''}
+    <button type="button" data-cover="${index}" aria-pressed="${photo === cover}" aria-label="${photo === cover ? `Photo ${index + 1} is the cover` : `Use photo ${index + 1} as cover`}" title="Cover">${icon('star')}</button>
     <button type="button" data-remove="${index}" aria-label="Remove photo ${index + 1}" title="Remove">${icon('trash')}</button></div>
     </figure>`).join('');
   const session = field(artForm,'session').value;
@@ -2502,10 +2503,11 @@ artForm.addEventListener('submit', event => {
     item.session = visit.id;
     item.place = null;
   }
-  const linked = draft.map(photo => ({...photo,work:item.id,session:item.session}));
+  const cover = coverOf(draft);
+  const linked = draft.map(photo => ({...photo,work:item.id,session:item.session,cover:photo === cover}));
   const dropped = before ? workPhotos(before).filter(photo => !item.photos.includes(photo.id)) : [];
   // Photos removed from a session artwork go back to that session's photos to sort.
-  const returned = dropped.filter(photo => groups.some(group => group.id === photo.session)).map(photo => ({...photo,work:''}));
+  const returned = dropped.filter(photo => groups.some(group => group.id === photo.session)).map(photo => ({...photo,work:'',cover:false}));
   const deleted = dropped.filter(photo => !returned.some(entry => entry.id === photo.id));
   write(artForm,byId('art-error'),async () => {
     await commit(['groups','works','photos'],tx => {
@@ -3048,26 +3050,61 @@ function forget(list) {
   });
 }
 const viewDialog = byId('view-dialog');
+// Cover images decoded ahead of time. A full camera photo takes a moment to decode, and until it
+// has, the page lays out without it and then jumps when it arrives. Stepping waits for the next
+// cover, and the neighbours of the artwork on screen are decoded in the background.
+const covers = new Map();
+function preparedCover(photo) {
+  let entry = covers.get(photo.blob);
+  if (!entry) {
+    const img = new Image();
+    img.alt = '';
+    img.src = photoUrl(photo.blob);
+    entry = {img, ready:img.decode().catch(() => {})};
+    covers.set(photo.blob, entry);
+  }
+  return entry;
+}
+// Keeps only the photo on screen and the covers either side, so memory stays small.
+function prepareNeighbours(work) {
+  const position = shownWorks.indexOf(work.id);
+  const keep = new Map();
+  for (const id of [work.id, shownWorks[position - 1], shownWorks[position + 1]]) {
+    const near = id && works.find(item => item.id === id);
+    const cover = near && coverOf(workPhotos(near));
+    if (cover) keep.set(cover.blob, cover);
+  }
+  const shown = viewList[viewIndex];
+  if (shown) keep.set(shown.blob, shown);
+  for (const blob of covers.keys()) if (!keep.has(blob)) covers.delete(blob);
+  // After this artwork's own image, so the two do not compete.
+  setTimeout(() => {if (viewDialog.open) keep.forEach(photo => preparedCover(photo));}, 0);
+}
+viewDialog.addEventListener('close', () => covers.clear());
 function openView(work) {
-  // Another artwork starts with its notes folded; redrawing the same one keeps them as they were.
-  if (viewing?.id !== work.id || !viewDialog.open) openNotes.clear();
+  // Another artwork starts with its notes folded and its cover showing; redrawing the same one keeps both.
+  if (viewing?.id !== work.id || !viewDialog.open) {
+    openNotes.clear();
+    viewIndex = 0;
+  }
   viewing = work;
   const list = workPhotos(work);
   const cover = coverOf(list);
   viewList = cover ? [cover, ...list.filter(photo => photo !== cover)] : [];
+  if (viewIndex >= viewList.length) viewIndex = 0;
   const session = sessionOf(work);
   const collections = groups.filter(group => group.type === 'collection' && work.collections.includes(group.id));
   const place = placeOf(work);
   const time = cover?.taken;
-  byId('view-body').innerHTML = `${cover ? `<button type="button" class="view-cover" data-photo="0" aria-label="Enlarge photo">
-      <img src="${photoUrl(cover.blob)}" alt=""></button>` : ''}
+  byId('view-body').innerHTML = `${cover ? '<div class="view-cover" id="view-cover"></div>' : ''}
     <h2 id="view-heading">${escapeHtml(work.title || 'Untitled')}</h2>
     ${artistOf(work) ? `<p class="view-artist">${escapeHtml(artistOf(work))}</p>` : ''}
-    ${viewList.length > 1 ? `<div class="pool">${viewList.slice(1).map((photo, index) => `<button type="button" data-photo="${index + 1}" aria-label="Enlarge photo ${index + 2}">
+    ${viewList.length > 1 ? `<div class="pool" id="view-photos">${viewList.map((photo, index) => `<button type="button" data-photo="${index}"
+      aria-pressed="${index === viewIndex}" aria-label="Show photo ${index + 1} of ${viewList.length}">
       <img alt="" loading="lazy" ${thumbSrc(photo)}>${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>`).join('')}</div>` : ''}
-    ${viewList.length > 1 ? '<div class="row"><button type="button" data-split="1">Split into separate artworks…</button></div>' : ''}
-    ${cover && globalThis.ArtseenNative ? `<div class="row"><button type="button" data-share="1">${icon('share')}Share</button>
-      <button type="button" data-search="1">${icon('search')}Search the web</button></div>` : ''}
+    <div class="row view-actions">${cover && globalThis.ArtseenNative ? `<button type="button" data-share="1" aria-label="Share this photo" title="Share this photo">${icon('share')}Share</button>
+      <button type="button" data-search="1" aria-label="Search the web for this photo" title="Search the web for this photo">${icon('search')}Search</button>` : ''}
+      <button type="button" data-note-add="1" aria-label="Add a note" title="Add a note">${icon('note')}Note</button></div>
     ${work.description ? `<p class="view-text">${escapeHtml(work.description)}</p>` : '<p class="subtle">No description yet.</p>'}
     ${notesSection({work})}
     <dl class="meta">
@@ -3084,12 +3121,44 @@ function openView(work) {
   byId('view-position').textContent = position < 0 ? '' : `${position + 1} of ${shownWorks.length}`;
   byId('view-stepper').querySelector('[data-step="-1"]').disabled = position <= 0;
   byId('view-stepper').querySelector('[data-step="1"]').disabled = position >= shownWorks.length - 1;
+  coverZoom = null;
+  if (cover) putInView(viewList[viewIndex]);
   if (!viewDialog.open) viewDialog.showModal();
+  prepareNeighbours(work);
+}
+// The big image at the top of the artwork view, zoomable where it is.
+function putInView(photo) {
+  const frame = byId('view-cover'), entry = preparedCover(photo);
+  entry.img.alt = `${viewing.title || 'Untitled artwork'}, photo ${viewIndex + 1} of ${viewList.length}`;
+  frame.replaceChildren(entry.img);
+  coverZoom = zoomer(frame, entry.img);
+  coverZoom.set(1, 0, 0);
+}
+// A small photo below takes the big image's place, once it is decoded so the page does not jump.
+let viewIndex = 0, viewSwap = 0;
+async function showInView(index) {
+  const photo = viewList[index];
+  if (!photo || index === viewIndex) return;
+  viewIndex = index;
+  byId('view-photos')?.querySelectorAll('[data-photo]').forEach(button => button.setAttribute('aria-pressed', Number(button.dataset.photo) === index));
+  const token = ++viewSwap;
+  await Promise.race([preparedCover(photo).ready, new Promise(done => setTimeout(done, 500))]);
+  if (token === viewSwap && viewDialog.open && viewList[index] === photo) putInView(photo);
 }
 // Next or previous artwork in the list the view was opened from (a visit, the archive, search results).
-function stepArtwork(step) {
-  const next = works.find(work => work.id === shownWorks[shownWorks.indexOf(viewing?.id) + step]);
+// It appears once its cover is decoded (or after a short wait), so the page changes in one go.
+let stepTarget = null, stepCount = 0;
+async function stepArtwork(step) {
+  const from = stepTarget || viewing?.id;
+  const next = works.find(work => work.id === shownWorks[shownWorks.indexOf(from) + step]);
   if (!next) return;
+  const token = ++stepCount;
+  stepTarget = next.id;
+  const cover = coverOf(workPhotos(next));
+  if (cover) await Promise.race([preparedCover(cover).ready, new Promise(done => setTimeout(done, 500))]);
+  if (token !== stepCount) return;
+  stepTarget = null;
+  if (!viewDialog.open) return;
   openView(next);
   byId('view-body').scrollTop = 0;
   viewDialog.scrollTop = 0;
@@ -3102,7 +3171,8 @@ byId('view-stepper').onclick = event => {
 let viewTouch = null;
 byId('view-body').addEventListener('touchstart', event => {
   const touch = event.touches[0];
-  viewTouch = event.touches.length === 1 ? {x:touch.clientX,y:touch.clientY,time:Date.now()} : null;
+  const panning = coverZoom?.scale > 1 && event.target.closest('.view-cover');
+  viewTouch = event.touches.length === 1 && !panning ? {x:touch.clientX,y:touch.clientY,time:Date.now()} : null;
 }, {passive:true});
 byId('view-body').addEventListener('touchend', event => {
   const touch = event.changedTouches[0];
@@ -3111,6 +3181,66 @@ byId('view-body').addEventListener('touchend', event => {
   viewTouch = null;
   if (step) stepArtwork(step);
 }, {passive:true});
+// The big image zooms where it is: pinch or double-tap, then drag to look around. A swipe while it
+// is not zoomed moves to the next artwork. Touch never opens the separate enlarged photo.
+let coverZoom = null, coverGesture = null, coverTouch = null, coverLastTap = null, coverTouchedAt = 0;
+const touchPoints = event => [...event.touches].map(touch => ({x:touch.clientX,y:touch.clientY}));
+function startCoverGesture(event) {
+  const [a, b] = touchPoints(event);
+  coverGesture = b
+    ? {pinch:true,distance:Math.hypot(a.x - b.x, a.y - b.y) || 1,midX:(a.x + b.x) / 2,midY:(a.y + b.y) / 2,
+      scale:coverZoom.scale,x:coverZoom.x,y:coverZoom.y}
+    : a ? {pinch:false,startX:a.x,startY:a.y,x:coverZoom.x,y:coverZoom.y} : null;
+}
+byId('view-body').addEventListener('touchstart', event => {
+  if (!coverZoom || !(coverTouch || event.target.closest('.view-cover'))) return;
+  const touch = event.touches[0];
+  if (event.touches.length === 1) coverTouch = {x:touch.clientX,y:touch.clientY,time:Date.now(),pinched:false};
+  else if (coverTouch) coverTouch.pinched = true;
+  startCoverGesture(event);
+}, {passive:false});
+byId('view-body').addEventListener('touchmove', event => {
+  if (!coverZoom || !coverGesture || !coverTouch) return;
+  const points = touchPoints(event), gesture = coverGesture;
+  if (gesture.pinch && points.length > 1) {
+    event.preventDefault();
+    const [a, b] = points;
+    coverZoom.at(gesture.scale * Math.hypot(a.x - b.x, a.y - b.y) / gesture.distance, gesture.midX, gesture.midY, gesture);
+    coverZoom.set(coverZoom.scale, coverZoom.x + (a.x + b.x) / 2 - gesture.midX, coverZoom.y + (a.y + b.y) / 2 - gesture.midY);
+  } else if (!gesture.pinch && coverZoom.scale > 1) {
+    event.preventDefault();
+    coverZoom.set(coverZoom.scale, gesture.x + points[0].x - gesture.startX, gesture.y + points[0].y - gesture.startY);
+  }
+}, {passive:false});
+function endCoverTouch(event) {
+  if (!coverZoom || !coverTouch) return;
+  coverTouchedAt = Date.now();
+  if (event.touches.length) {
+    startCoverGesture(event);
+    return;
+  }
+  const start = coverTouch, end = event.changedTouches[0];
+  coverTouch = coverGesture = null;
+  if (coverZoom.scale < 1.05) coverZoom.set(1, 0, 0);
+  const tap = event.type === 'touchend' && !start.pinched && Date.now() - start.time < 250
+    && Math.hypot(end.clientX - start.x, end.clientY - start.y) < 10;
+  if (!tap) return;
+  // Zoomed in, any tap zooms back out (the second tap of a double-tap then does nothing).
+  if (coverZoom.scale > 1) {
+    coverZoom.set(1, 0, 0);
+    coverLastTap = null;
+    return;
+  }
+  const last = coverLastTap;
+  if (last && Date.now() - last.time < 350 && Math.hypot(end.clientX - last.x, end.clientY - last.y) < 40) {
+    coverLastTap = null;
+    coverZoom.at(2.5, end.clientX, end.clientY);
+  } else {
+    coverLastTap = {time:Date.now(),x:end.clientX,y:end.clientY};
+  }
+}
+byId('view-body').addEventListener('touchend', endCoverTouch, {passive:false});
+byId('view-body').addEventListener('touchcancel', endCoverTouch);
 async function changeVisit(work) {
   const choice = await pickVisit({title:`Move “${work.title || 'Untitled'}” to which visit?`,exclude:work.session,
     date:localDate(workTime(work)),spot:workSpot(work),allowNone:!!work.session});
@@ -3151,7 +3281,31 @@ byId('visit-cover').onclick = async () => {
 };
 // ---------- Enlarged photo: pinch, drag, double-tap and wheel zoom ----------
 const MAX_ZOOM = 6;
-const zoom = {scale:1,x:0,y:0,pointers:new Map(),gesture:null,lastTap:null};
+// Zoom for one image in a frame that clips it: the enlarged photo, and the cover in the artwork view.
+function zoomer(frame, image) {
+  const z = {scale:1,x:0,y:0};
+  // Keeps the image covering the frame so it cannot be dragged out of view.
+  z.set = (scale, x, y) => {
+    z.scale = Math.min(MAX_ZOOM, Math.max(1, scale));
+    const spareX = (z.scale - 1) * image.clientWidth / 2, spareY = (z.scale - 1) * image.clientHeight / 2;
+    z.x = Math.min(spareX, Math.max(-spareX, x));
+    z.y = Math.min(spareY, Math.max(-spareY, y));
+    image.style.transform = z.scale === 1 ? '' : `translate(${z.x}px,${z.y}px) scale(${z.scale})`;
+    image.classList.toggle('zoomed', z.scale > 1);
+    frame.classList.toggle('zoomed', z.scale > 1);
+  };
+  // Zooms to a new scale while the point under (clientX, clientY) stays put.
+  z.at = (scale, clientX, clientY, from = z) => {
+    const box = frame.getBoundingClientRect();
+    const px = clientX - box.left - box.width / 2, py = clientY - box.top - box.height / 2;
+    const next = Math.min(MAX_ZOOM, Math.max(1, scale));
+    z.set(next, px - (px - from.x) * next / from.scale, py - (py - from.y) * next / from.scale);
+  };
+  return z;
+}
+const zoom = Object.assign(zoomer(byId('zoom-frame'), byId('full-photo')), {pointers:new Map(),gesture:null,lastTap:null});
+const setZoom = (scale, x, y) => zoom.set(scale, x, y);
+const zoomAt = (scale, clientX, clientY, from) => zoom.at(scale, clientX, clientY, from);
 let shownPhoto = null;
 // list: the photos you can swipe through (an artwork's photos); index: the one shown.
 let photoList = [], photoIndex = 0, photoAlt = '';
@@ -3186,23 +3340,6 @@ byId('photo-stepper').onclick = event => {
 // A quick horizontal swipe; vertical movement (scrolling) does not count.
 function swipeDirection(dx, dy, ms) {
   return ms < 700 && Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy) ? (dx < 0 ? 1 : -1) : 0;
-}
-// Keeps the enlarged image covering the frame so it cannot be dragged out of view.
-function setZoom(scale, x, y) {
-  const image = byId('full-photo');
-  zoom.scale = Math.min(MAX_ZOOM, Math.max(1, scale));
-  const spareX = (zoom.scale - 1) * image.clientWidth / 2, spareY = (zoom.scale - 1) * image.clientHeight / 2;
-  zoom.x = Math.min(spareX, Math.max(-spareX, x));
-  zoom.y = Math.min(spareY, Math.max(-spareY, y));
-  image.style.transform = zoom.scale === 1 ? '' : `translate(${zoom.x}px,${zoom.y}px) scale(${zoom.scale})`;
-  image.classList.toggle('zoomed', zoom.scale > 1);
-}
-// Zooms to a new scale while the point under (clientX, clientY) stays put.
-function zoomAt(scale, clientX, clientY, from = zoom) {
-  const box = byId('zoom-frame').getBoundingClientRect();
-  const px = clientX - box.left - box.width / 2, py = clientY - box.top - box.height / 2;
-  const next = Math.min(MAX_ZOOM, Math.max(1, scale));
-  setZoom(next, px - (px - from.x) * next / from.scale, py - (py - from.y) * next / from.scale);
 }
 function startGesture() {
   const [a, b] = [...zoom.pointers.values()];
@@ -3269,22 +3406,20 @@ byId('photo-dialog').addEventListener('close', () => {
   setZoom(1, 0, 0);
 });
 byId('view-body').onclick = event => {
+  if (event.target.closest('#view-cover') && Date.now() - coverTouchedAt > 700) {
+    showPhoto(viewList, viewIndex, viewing.title || 'Untitled artwork');
+    return;
+  }
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.photo !== undefined) {
-    showPhoto(viewList, Number(button.dataset.photo), viewing.title || 'Untitled artwork');
-  }
+  if (button.dataset.photo !== undefined) showInView(Number(button.dataset.photo));
   if (button.dataset.visit) {
     viewDialog.close();
     navigate('session', button.dataset.visit);
   }
-  if (button.dataset.search) searchWeb(viewList[0], button);
-  if (button.dataset.share) sendPhoto(viewList[0], button);
+  if (button.dataset.search) searchWeb(viewList[viewIndex], button);
+  if (button.dataset.share) sendPhoto(viewList[viewIndex], button);
   if (button.dataset.changeVisit) changeVisit(viewing);
-  if (button.dataset.split) {
-    viewDialog.close();
-    openSplit(viewing);
-  }
   if (button.dataset.map) {
     mapFocus = placeOf(viewing)?.spot;
     viewDialog.close();
@@ -3541,9 +3676,10 @@ function notesSection({work, visit}) {
   const own = work ? workNotes(work) : notesFor('session', [visit.id]).sort(byNewest);
   const artist = work ? artistNotes(work) : [];
   const target = work ? `data-notes-work="${escapeHtml(work.id)}"` : `data-notes-visit="${escapeHtml(visit.id)}"`;
-  if (visit && !own.length) return `<section class="notes" id="visit-notes" ${target} hidden></section>`;
-  return `<section ${visit ? 'id="visit-notes"' : ''} class="notes" ${target}><div class="notes-head">${own.length || artist.length ? '<h3>Notes</h3>' : '<span></span>'}
-    <button type="button" data-note-add="1">${icon('note')}Add note</button></div>
+  if (!own.length && !artist.length) return `<section class="notes" ${visit ? 'id="visit-notes"' : ''} ${target} hidden></section>`;
+  // An artwork's Note button sits with Share and Search, so here Add note is only on a visit.
+  return `<section ${visit ? 'id="visit-notes"' : ''} class="notes" ${target}><div class="notes-head"><h3>Notes</h3>
+    ${visit ? `<button type="button" data-note-add="1">${icon('note')}Add note</button>` : ''}</div>
     ${own.map(note => noteCard(note)).join('')}${artist.map(note => noteCard(note, `About ${artistOf(work)}`)).join('')}</section>`;
 }
 // Redraws the notes wherever they show, keeping the rest of the screen as it is.
@@ -4248,15 +4384,21 @@ byId('photos').onclick = event => {
     showPhoto(artDraft.photos, index, 'Artwork');
     return;
   }
+  if (cover !== undefined) {
+    // Exactly one cover, chosen where it is: the photos keep their order. The cover's own star stays on.
+    artDraft.photos.forEach(item => {item.cover = item === photo;});
+    renderPhotos();
+    return;
+  }
   if (kind !== undefined) {
+    // A cover you chose stays; until then the cover is the first photo that is not a label.
     photo.kind = photo.kind === 'label' ? 'art' : 'label';
   } else {
     artDraft.photos.splice(index,1);
-    if (cover !== undefined) artDraft.photos.unshift(photo);
-    else if (!photos.has(photo.id)) releasePhoto(photo.blob);
+    if (!photos.has(photo.id)) releasePhoto(photo.blob);
   }
   renderPhotos();
-  if (remove !== undefined || kind !== undefined) updatePlace();
+  updatePlace();
   if (kind !== undefined) readLabels();
 };
 byId('draft-pool-photos').onclick = event => {
@@ -4338,14 +4480,26 @@ artDialog.addEventListener('close', () => {
   if (work) openView(work);
 });
 // Add artwork asks where the photos come from.
-byId('capture').onclick = () => {if (db && !reading && !writing) addMenu.showModal();};
+// Inside a visit, photos go to its Photos to sort and a note is about the visit; elsewhere each photo
+// choice starts a new artwork.
+const openVisit = () => groups.find(group => group.id === scope && group.type === 'session');
+byId('capture').onclick = () => {
+  if (!db || reading || writing) return;
+  const visit = openVisit();
+  byId('add-heading').textContent = visit ? `Add to ${visit.name}` : 'Add';
+  byId('add-where').hidden = !visit;
+  addMenu.querySelectorAll('[data-in-visit]').forEach(button => {button.hidden = !visit;});
+  addMenu.showModal();
+};
 byId('add-options').onclick = event => {
   const from = event.target.closest('[data-add-from]')?.dataset.addFrom;
   if (!from) return;
   addMenu.close();
+  const visit = openVisit();
   if (from === 'visit' || from === 'collection') openGroup(null, {type:from === 'visit' ? 'session' : 'collection'});
   else if (from === 'none') openArt();
-  else choosePhotos('new', from === 'camera' ? 'camera-files' : 'import-files', from === 'apps');
+  else if (from === 'note') openNote(null, {visit});
+  else choosePhotos(visit ? 'pool' : 'new', from === 'camera' ? 'camera-files' : 'import-files', from === 'apps');
 };
 document.querySelector('nav').onclick = event => {
   const button = event.target.closest('[data-view]');
@@ -4425,14 +4579,21 @@ async function saveAllBatches() {
     writing = false;
   }
 }
-async function deleteSelected() {
-  const list = selected.map(key => photos.get(key)).filter(Boolean);
-  if (!list.length || writing || labelling || !confirm(`Delete ${count(list.length,'photo')}?`)) return;
+const deleteSelected = () => deletePhotos(selected.map(key => photos.get(key)).filter(Boolean));
+// A whole group of photos to sort, from the bin beside the pencil.
+function deleteBatch(index) {
+  const session = groups.find(group => group.id === scope && group.type === 'session');
+  const batch = session && batchesOf(session.id)[index];
+  if (batch) deletePhotos(batch, batch.length === 1 ? 'Delete this photo?' : `Delete these ${batch.length} photos?`);
+}
+async function deletePhotos(list, question = `Delete ${count(list.length,'photo')}?`) {
+  if (!list.length || writing || labelling || !confirm(question)) return;
   writing = true;
   try {
     await commit(['photos'],tx => list.forEach(photo => tx.objectStore('photos').delete(photo.id)));
     forget(list);
-    selected = [];
+    const gone = new Set(list.map(photo => photo.id));
+    selected = selected.filter(key => !gone.has(key));
     refreshIntake();
     status('Photos deleted');
   } catch (failure) {
@@ -4445,7 +4606,7 @@ async function deleteSelected() {
 byId('main').onclick = event => {
   const button = event.target.closest('button');
   if (!button) return;
-  const {art,group,action,pick,merge,make,editGroup,suggest,dismiss} = button.dataset;
+  const {art,group,action,pick,merge,make,drop,editGroup,suggest,dismiss} = button.dataset;
   if (suggest) suggestVisit(suggest);
   if (dismiss) dismissSuggestion(dismiss);
   if (editGroup) openGroup(groups.find(item => item.id === editGroup));
@@ -4463,6 +4624,7 @@ byId('main').onclick = event => {
   if (action === 'sort-direction') toggleSortDirection();
   if (action === 'layout') toggleLayout();
   if (merge !== undefined) mergeBatch(Number(merge));
+  if (drop !== undefined) deleteBatch(Number(drop));
   if (make !== undefined) {
     const chosen = batchesOf(scope)[Number(make)];
     selected = [];
@@ -4486,9 +4648,6 @@ byId('main').onclick = event => {
   }
   if (action === 'back') navigate(view);
   if (action === 'group') openGroup(groups.find(item => item.id === scope));
-  if (action === 'camera') choosePhotos('pool','camera-files');
-  if (action === 'import') choosePhotos('pool','import-files');
-  if (action === 'apps') choosePhotos('pool','import-files',true);
   if (action === 'clear') {
     selected = [];
     refreshIntake();
