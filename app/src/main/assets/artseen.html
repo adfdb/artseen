@@ -294,6 +294,8 @@ button:hover{background:var(--tonal-hover)}
 .filters button{background:transparent;border-color:var(--line)}
 .filters button:not([aria-pressed="true"]):hover{background:var(--tonal)}
 .filters button[aria-pressed="true"]:hover{background:#1239a3}
+.tools .select-toggle[aria-pressed="true"]{background:var(--blue);color:var(--white)}
+.tools .select-toggle[aria-pressed="true"]:hover{background:#1239a3}
 .sheet-options button:not(.primary){background:var(--white);border-color:var(--line)}
 .sheet-options button:not(.primary):hover{background:var(--tonal)}
 .sheet-options button:has(> .icon){display:grid;grid-template-columns:22px 1fr;column-gap:14px;justify-content:stretch;align-items:center}
@@ -333,6 +335,12 @@ button.group-edit:hover{background:var(--tonal);color:var(--ink)}
 .group-tiles .group .subtle{font-size:13px}
 .group-tiles button.group-edit{bottom:5px;right:3px;width:34px;min-width:34px;height:34px;min-height:34px}
 .group-tiles .group .subtle{padding-right:26px}
+/* A visit with a location: a map pin right after its artwork count, with a larger area to tap. */
+.group-map{display:inline-flex;vertical-align:middle;padding:9px;margin:-9px -6px -9px -5px;border-radius:50%;color:var(--blue);cursor:pointer}
+.group-map:hover{background:var(--tonal)}
+.group-map .icon{width:18px;height:18px}
+.map-link{display:inline-flex;align-items:center;gap:3px;vertical-align:baseline;color:inherit}
+.map-link .icon{width:16px;height:16px;align-self:center}
 /* Top bar: the current page's tools sit between the tabs and Add. */
 .bar-tools{display:flex;align-items:center;gap:6px}
 .bar-tools:empty{display:none}
@@ -430,6 +438,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <symbol id="i-visits" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8.5 3v4M15.5 3v4"/></symbol>
 <symbol id="i-visit-add" viewBox="0 0 24 24"><path d="M20.5 12V7a2 2 0 0 0-2-2h-13a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H12M3.5 10h17M8.5 3v4M15.5 3v4M18 15v6M15 18h6"/></symbol>
 <symbol id="i-collection-add" viewBox="0 0 24 24"><path d="M12 3.5H6.5a1 1 0 0 0-1 1v16l6.5-4.2 6.5 4.2V12M18 3v6M15 6h6"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
 <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z M9 4.5v13M15 6.5v13"/></symbol>
 <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="9" rx="1.5"/><rect x="13" y="3.5" width="7.5" height="5.5" rx="1.5"/><rect x="3.5" y="14.5" width="7.5" height="6" rx="1.5"/><rect x="13" y="11" width="7.5" height="9.5" rx="1.5"/></symbol>
@@ -1439,12 +1448,14 @@ const selectBar = byId('select-bar');
 function startSelecting(first) {
   selecting = true;
   if (first) marked.add(first);
+  document.querySelector('.select-toggle')?.setAttribute('aria-pressed', 'true');
   renderWorks();
 }
 function endSelecting(redraw = true) {
   if (!selecting) return;
   selecting = false;
   marked.clear();
+  document.querySelector('.select-toggle')?.setAttribute('aria-pressed', 'false');
   if (redraw) renderWorks();
   else updateSelectBar();
 }
@@ -2126,7 +2137,9 @@ function render() {
   const gallery = view === 'archive' || active;
   const archive = view === 'archive' && !active;
   const title = active?.name || {archive:'Your archive',collection:'Collections',session:'Gallery visits'}[view];
-  const subtitle = active?.type === 'session' ? [active.venue,dayDate(active.date)].filter(Boolean).map(escapeHtml).join(' · ') : '';
+  const subtitle = active?.type === 'session' ? [...[active.venue,dayDate(active.date)].filter(Boolean).map(escapeHtml),
+    visitSpot(active) && `<button type="button" class="link map-link" data-visit-map="${escapeHtml(active.id)}">${icon('pin')}show on map</button>`]
+    .filter(Boolean).join(' · ') : '';
   const kind = active?.type === 'session' ? 'visit' : 'collection';
   const action = active ? `<button class="icon-btn" data-action="group" aria-label="Edit ${kind}" title="Edit ${kind}">${icon('edit')}</button>` : '';
   const main = byId('main');
@@ -2137,7 +2150,7 @@ function render() {
     ${gallery ? `<div class="tools"><input type="search" id="search" aria-label="Search artworks" placeholder="Search artworks…" value="${escapeHtml(query)}">
       <button type="button" class="icon-btn${archive && filtering() ? ' active' : ''}" id="tools-toggle" data-action="tools" aria-expanded="${toolsOpen}" aria-controls="tool-panel"
         aria-label="Sort and filter" title="Sort and filter">${icon('sliders')}</button>
-      ${layoutButton()}<button type="button" class="icon-btn" data-action="select" aria-label="Select artworks" title="Select artworks">${icon('select')}</button></div>
+      ${layoutButton()}<button type="button" class="icon-btn select-toggle" data-action="select" aria-pressed="${selecting}" aria-label="Select artworks" title="Select artworks">${icon('select')}</button></div>
       <div class="tool-panel" id="tool-panel" ${toolsOpen ? '' : 'hidden'}><span class="sorting">${sortControls()}</span>
       ${archive ? filterBar() : ''}</div>
       <p class="result-line"><span class="subtle" id="result-count" aria-live="polite"></span>${active?.type === 'session' ? `<span class="jumps" id="visit-jumps">${visitJumps(active)}</span>` : ''}
@@ -2186,6 +2199,13 @@ byId('bar-tools').onclick = event => {
   if (locate) locateOnMap(locate);
   if (event.target.closest('[data-action="group-layout"]')) cycleGroupLayout();
 };
+// The Map tab, zoomed in on the visit's pin.
+function showVisitOnMap(id) {
+  const spot = visitSpot(groups.find(group => group.id === id) || {});
+  if (!spot) return;
+  mapFocus = spot;
+  navigate('map');
+}
 function cycleGroupLayout() {
   const index = GROUP_LAYOUTS.findIndex(([key]) => key === groupLayout);
   setGroupLayout(GROUP_LAYOUTS[(index + 1) % GROUP_LAYOUTS.length][0]);
@@ -2206,8 +2226,10 @@ function groupList() {
     return `<div class="group-card"><button class="group" data-group="${escapeHtml(group.id)}">
     ${cover ? `<span class="cover"><img alt="" loading="lazy" ${thumbSrc(cover)}></span>` : groupLayout !== 'cards' ? '<span class="cover"></span>' : ''}
     <span class="group-text"><strong>${escapeHtml(group.name)}</strong>
-    <span class="subtle">${[group.venue,dayDate(group.date),count(members.get(group.id) || 0,'artwork'),
-      waiting && `${waiting} to sort`].filter(Boolean).map(escapeHtml).join(' · ')}</span></span>
+    <span class="subtle">${[group.venue,dayDate(group.date)].filter(Boolean).map(escapeHtml).concat(escapeHtml(count(members.get(group.id) || 0,'artwork'))
+      // Inside the card's button, so not a button itself; the visit's page has the same as a real link.
+      + (group.type === 'session' && visitSpot(group) ? ` <span class="group-map" data-visit-map="${escapeHtml(group.id)}" aria-hidden="true" title="Show on map">${icon('pin')}</span>` : ''),
+      waiting ? escapeHtml(`${waiting} to sort`) : []).join(' · ')}</span></span>
     </button><button class="group-edit" data-edit-group="${escapeHtml(group.id)}" aria-label="Edit or delete ${escapeHtml(group.name)}" title="Edit">${icon('edit')}</button></div>`;
   }).join('')}</div>`;
 }
@@ -4504,9 +4526,10 @@ byId('add-options').onclick = event => {
 document.querySelector('nav').onclick = event => {
   const button = event.target.closest('[data-view]');
   if (!button || !db) return;
-  // Tapping Visits (or Collections) again while its list is showing moves on to the next layout.
-  const again = button.dataset.view === view && !scope && !selecting && (view === 'session' || view === 'collection');
-  if (again) cycleGroupLayout();
+  // Tapping Visits, Collections or Archive again while its list is showing moves on to the next layout.
+  const again = button.dataset.view === view && !scope && !selecting;
+  if (again && (view === 'session' || view === 'collection')) cycleGroupLayout();
+  else if (again && view === 'archive' && byId('layout')) toggleLayout();
   else navigate(button.dataset.view);
 };
 async function updatePhotos(list, message) {
@@ -4604,18 +4627,29 @@ async function deletePhotos(list, question = `Delete ${count(list.length,'photo'
   }
 }
 byId('main').onclick = event => {
+  // The pin on a visit card sits inside the card's button: it opens the map, not the visit.
+  const pin = event.target.closest('.group-map');
+  if (pin) {
+    showVisitOnMap(pin.dataset.visitMap);
+    return;
+  }
   const button = event.target.closest('button');
   if (!button) return;
-  const {art,group,action,pick,merge,make,drop,editGroup,suggest,dismiss} = button.dataset;
+  const {art,group,action,pick,merge,make,drop,editGroup,visitMap,suggest,dismiss} = button.dataset;
   if (suggest) suggestVisit(suggest);
   if (dismiss) dismissSuggestion(dismiss);
   if (editGroup) openGroup(groups.find(item => item.id === editGroup));
+  if (visitMap) showVisitOnMap(visitMap);
   if (art) {
     if (pressedLong) pressedLong = false;
     else if (selecting) toggleMarked(art);
     else openView(works.find(work => work.id === art));
   }
-  if (action === 'select') startSelecting();
+  // The select button is a switch: tapping it again leaves selecting, as Cancel does.
+  if (action === 'select') {
+    if (selecting) endSelecting();
+    else startSelecting();
+  }
   if (action === 'tools') {
     toolsOpen = !toolsOpen;
     byId('tool-panel').hidden = !toolsOpen;
