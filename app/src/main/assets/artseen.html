@@ -4104,10 +4104,16 @@ globalThis.artseenExportReady = ready => {
 // Progress window with Cancel; the back gesture cancels too.
 let cancelled = false;
 const progressDialog = byId('progress-dialog');
+// total 0: a moving bar, for work whose length is not known (such as opening a large file).
 function progress(text, done, total) {
   byId('progress-text').textContent = text;
-  byId('progress-bar').max = Math.max(1, total);
-  byId('progress-bar').value = done;
+  const bar = byId('progress-bar');
+  if (total > 0) {
+    bar.max = total;
+    bar.value = done;
+  } else {
+    bar.removeAttribute('value');
+  }
   if (!progressDialog.open) {
     cancelled = false;
     progressDialog.showModal();
@@ -4260,6 +4266,9 @@ async function entryBlob(file, entry, type = '') {
 async function restoreArchive(file) {
   if (reading || writing) return;
   let manifest, entries;
+  // A large backup takes a while to open, and one on Drive is first downloaded whole by Android:
+  // say so at once instead of showing nothing until it is read.
+  progress(`Opening the backup${file.size ? ` (${formatBytes(file.size)})` : ''}… A file on Drive or another cloud is downloaded first, which can take a few minutes.`, 0, 0);
   try {
     entries = await readZip(file);
     const index = entries.get('artseen.json');
@@ -4268,9 +4277,12 @@ async function restoreArchive(file) {
     if (manifest.format !== BACKUP_FORMAT) throw new Error('Not an artseen backup');
   } catch (failure) {
     console.error(failure);
-    status('This file is not an artseen backup.');
+    progressDialog.close();
+    if (!cancelled) status('This file is not an artseen backup.');
     return;
   }
+  progressDialog.close();
+  if (cancelled) return;
   const visits = manifest.groups.filter(group => group.type === 'session').length;
   if (!confirm(`Restore the backup from ${shortDate(Date.parse(manifest.exported))}? It has ${count(manifest.works.length,'artwork')}, `
     + `${count(visits,'visit')}, ${count(manifest.groups.length - visits,'collection')} and ${count(manifest.photos.length,'photo')}. `
