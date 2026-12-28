@@ -51,6 +51,10 @@ h2{font-size:clamp(30px,4.5vw,46px);margin-bottom:28px}
 .get p{max-width:44rem}
 .button{display:inline-block;background:var(--blue);color:var(--white);text-decoration:none;border-radius:10px;padding:.75rem 1.3rem;font-weight:500}
 .button:hover{background:#1239a3}
+.button.quiet{background:var(--white);color:var(--ink);border:1px solid var(--line)}
+.button.quiet:hover{background:var(--well)}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:28px}
+.small{font-size:14px;color:var(--muted)}
 code{font-size:15px;background:var(--well);padding:.1rem .35rem;border-radius:5px}
 footer{padding:34px 0 50px;font-size:14px;color:var(--muted)}
 footer ul{columns:2 240px;padding-left:18px;margin:10px 0 20px}
@@ -74,6 +78,8 @@ footer a{color:inherit}
     <li><span style="background:var(--yellow)"></span>Open source</li>
     <li><span style="background:var(--blue)"></span>Privacy first: no account, no ads, no tracking</li>
   </ul>
+  <div class="actions"><a class="button" href="https://github.com/adfdb/artseen/releases/latest/download/artseen.apk">Download for Android</a>
+    <a class="small" href="#get">How to install</a></div>
 </div>
 
 <p class="hint">Swipe or scroll sideways to see more →</p>
@@ -112,16 +118,21 @@ footer a{color:inherit}
   </div>
 </div></section>
 
-<section class="get"><div class="wrap">
+<section class="get" id="get"><div class="wrap">
   <h2>Free, open, and built for privacy. For good.</h2>
   <div class="pledge">
     <div><b>Free, and it stays free</b><p>No price, no subscription, no in-app purchases, no “pro” version. artseen will always be free.</p></div>
     <div style="border-color:var(--yellow)"><b>Open source</b><p>Every line of code is public under the MIT licence: read it, check it, build it yourself, or improve it.</p></div>
     <div style="border-color:var(--red)"><b>Your privacy</b><p>Your archive stays on your phone. No account, no ads, no analytics: nothing about you or your art is collected.</p></div>
   </div>
+  <h3 style="font-size:26px;margin:8px 0 10px">Install</h3>
   <p>artseen runs on Android 8.0 or newer, on 64-bit ARM phones (almost every phone since about 2017).
-    For now, build it from the source with Android Studio; the README explains how.</p>
-  <p><a class="button" href="https://github.com/adfdb/artseen">artseen on GitHub</a></p>
+    Download the app on your phone and open the file. Android will ask you to allow your browser to install apps; allow it, then tap Install.
+    It may also warn that the app is from an unknown developer, because artseen is not in the Play Store: choose “Install anyway”.</p>
+  <p>Updates are new downloads from the same link. For automatic updates, add the GitHub page to <a href="https://obtainium.imranr.dev/">Obtainium</a>.</p>
+  <div class="actions"><a class="button" href="https://github.com/adfdb/artseen/releases/latest/download/artseen.apk">Download for Android</a>
+    <a class="button quiet" href="https://github.com/adfdb/artseen/releases">All releases</a>
+    <a class="button quiet" href="https://github.com/adfdb/artseen">Source code</a></div>
 </div></section>
 </main>
 

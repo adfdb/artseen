@@ -1,6 +1,13 @@
 plugins {
     id 'com.android.application'
 }
+// Release signing. The key and its passwords stay out of the repository: copy
+// keystore.properties.example to keystore.properties (git-ignored) and fill it in.
+// Without that file, release builds are made unsigned.
+def keystoreFile = rootProject.file('keystore.properties')
+def keystore = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
+
 android {
     namespace 'art.artseen'
     compileSdk 36
@@ -19,8 +26,30 @@ android {
         }
     }
 
-    buildTypes {
+    signingConfigs {
         release {
+            if (keystoreFile.exists()) {
+                storeFile file(keystore['storeFile'])
+                storePassword keystore['storePassword']
+                keyAlias keystore['keyAlias']
+                keyPassword keystore['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        // Debug builds are signed with the same key, so they install over a release (and a release
+        // over them) as the same app, keeping the archive. Without keystore.properties they get
+        // Android's debug key and cannot replace a release.
+        debug {
+            if (keystoreFile.exists()) {
+                signingConfig = signingConfigs.release
+            }
+        }
+        release {
+            if (keystoreFile.exists()) {
+                signingConfig = signingConfigs.release
+            }
             // R8 drops unused library code; the WebView bridge is kept by proguard-rules.pro.
             minifyEnabled true
             shrinkResources true

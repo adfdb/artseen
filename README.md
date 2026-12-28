@@ -17,7 +17,20 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The APK contains text recognition only for 64-bit ARM phones (almost every phone since about 2017), which keeps it near 17 MB instead of 47 MB; to run it in an x86 emulator or on an old 32-bit phone, add `x86_64` or `armeabi-v7a` to `abiFilters` in `app/build.gradle`. Release builds (`assembleRelease`, with your own signing) are also shrunk with R8.
 
+With `keystore.properties` in place (see Release), debug builds are signed with the release key, so they install over a released artseen and back again as the same app, keeping its archive.
+
 With a USB-connected Pixel, enable USB debugging and accept its authorization prompt. Update Android System WebView if the device has an old version. The minimum Android SDK is 26.
+
+## Release
+
+Releases are signed APKs attached to a GitHub release; the web page (`docs/`, published with GitHub Pages) links to `releases/latest/download/artseen.apk`, so the asset must always be named `artseen.apk`.
+
+1. Once: create a signing key and keep it, with its password, backed up for good. Every update must be signed with the same key, or phones refuse to install it over the old version (and uninstalling deletes the archive).
+   `keytool -genkeypair -v -keystore ~/keys/artseen-release.jks -alias artseen -keyalg RSA -keysize 4096 -validity 36500`
+2. Once: copy `keystore.properties.example` to `keystore.properties` (git-ignored) and fill in the path and passwords.
+3. Raise `versionCode` (by one) and `versionName` in `app/build.gradle`, and commit.
+4. `gradle :app:assembleRelease`, then copy `app/build/outputs/apk/release/app-release.apk` to `artseen.apk`. Check it installs over the previous release on a phone.
+5. On GitHub, Releases → Draft a new release: tag `v<versionName>`, a few lines of notes, attach `artseen.apk`, publish.
 
 ## Maintain
 
