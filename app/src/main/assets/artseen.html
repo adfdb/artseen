@@ -63,6 +63,13 @@ h3{font:22px Georgia,serif;letter-spacing:-.03em}
 .lead-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .back{margin-bottom:16px}
+/* Inside a visit or collection the head stays small: the artworks are what you came for. */
+.lead.group-lead{flex-wrap:nowrap;align-items:flex-start;gap:12px;margin-bottom:14px}
+.group-lead h1{font-size:clamp(30px,4.5vw,52px);line-height:1.08;letter-spacing:-.04em}
+.group-lead .caption{margin-top:6px}
+.group-lead .icon-btn{flex:none;margin-top:2px}
+main:not(.tab-page){padding-top:clamp(10px,2.5vw,32px)}
+main:not(.tab-page) > .back{margin-bottom:6px;min-height:36px}
 .tools{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:16px 0 20px}
 .tick{display:none;position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;border:2px solid white;background:#1d1d1b66;box-shadow:0 1px 4px #0006}
 .selecting .tick{display:block}
@@ -98,7 +105,11 @@ body.selecting #notice{bottom:130px}
 .filters button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:var(--white)}
 .filters select{width:auto;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px}
 .intake{display:grid;gap:12px;margin-bottom:34px}
-.intake-top{display:grid;gap:10px;margin-bottom:28px}
+.visit-actions{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.visit-actions button{min-height:40px;padding:.45rem .9rem}
+.visit-actions button.icon-btn{width:40px;min-width:40px;height:40px;padding:0}
+.jumps{display:contents}
+#visit-notes{margin-top:34px;border-top:1px solid var(--line);padding-top:16px}
 details.intake{margin:34px 0 0;border-top:1px solid var(--line);padding-top:16px}
 details.intake > summary{cursor:pointer;list-style-position:inside}
 details.intake > summary h3{display:inline}
@@ -1764,7 +1775,7 @@ function renderWorks() {
     : active?.type === 'session' ? emptyText(active) : 'Add an artwork to get started.';
 }
 const emptyText = session => unsorted(session.id).length ? 'Sort the photos under Photos to sort into artworks.'
-  : 'Take or choose photos of the artworks you see.';
+  : 'Photograph artworks and their labels, or choose photos you took here. They wait under Photos to sort, grouped into artworks for you to check.';
 // Unsorted photos of a visit, grouped into suggested artworks, in the order they were taken.
 function batchesOf(session) {
   const map = new Map();
@@ -1834,13 +1845,22 @@ async function readLabelTexts(keys) {
     refreshIntake();
   }
 }
-// Top of a visit: capture buttons, always within reach.
-function intakeButtons(session) {
-  return `<section class="intake-top">
-    <div class="row"><button class="primary" data-action="camera">${icon('camera')}Take photo</button><button data-action="import">${icon('images')}Choose photos</button>
-    ${globalThis.ArtseenNative ? `<button data-action="apps">${icon('apps')}From another app…</button>` : ''}</div>
-    <p class="subtle" id="intake-hint" ${unsorted(session.id).length ? 'hidden' : ''}>Photograph artworks and their labels, or choose photos you took here. They wait under Photos to sort, grouped into artworks for you to check.</p>
-    </section>`;
+// Top of a visit: one slim row of capture buttons and a note, so the artworks start high on the screen.
+function intakeButtons() {
+  return `<div class="visit-actions"><button class="primary" data-action="camera">${icon('camera')}Take photo</button>
+    <button data-action="import" aria-label="Choose photos">${icon('images')}Choose</button>
+    ${globalThis.ArtseenNative ? `<button class="icon-btn" data-action="apps" aria-label="From another app…" title="From another app…">${icon('apps')}</button>` : ''}
+    <button class="icon-btn" data-note-add="1" aria-label="Add note" title="Add note">${icon('note')}</button></div>`;
+}
+// Beside the artwork count: how many photos wait to be sorted and how many notes sit further down, as jumps.
+function visitJumps(session) {
+  const waiting = unsorted(session.id).length, written = notesFor('session', [session.id]).length;
+  return [waiting && `<button type="button" class="link" data-jump="intake">${waiting} ${waiting === 1 ? 'photo' : 'photos'} to sort</button>`,
+    written && `<button type="button" class="link" data-jump="visit-notes">${count(written,'note')}</button>`].filter(Boolean).join('');
+}
+function refreshJumps() {
+  const session = groups.find(group => group.id === scope && group.type === 'session');
+  if (session && byId('visit-jumps')) byId('visit-jumps').innerHTML = visitJumps(session);
 }
 // End of a visit: photos still to sort, folded away unless you just added some or opened it.
 let intakeOpen = false;
@@ -1953,6 +1973,7 @@ function mapPopupClick(event) {
 // readers stays, with any actions in a slim row. Inside a visit or collection, its name is the heading.
 function leadHtml(title, caption, actions, tabPage) {
   if (tabPage) return `<h1 class="sr-only">${title}</h1>${actions ? `<div class="lead compact">${actions}</div>` : ''}`;
+  if (tabPage === null) return `<div class="lead group-lead"><div><h1>${title}</h1>${caption ? `<p class="caption">${caption}</p>` : ''}</div>${actions}</div>`;
   return `<div class="lead"><div><h1>${title}</h1>${caption ? `<p class="caption">${caption}</p>` : ''}</div>
     <div class="lead-actions">${actions}</div></div>`;
 }
@@ -2083,8 +2104,8 @@ function refreshIntake() {
   const session = groups.find(group => group.id === scope);
   if (!byId('intake') || !session) return;
   byId('intake').outerHTML = intake(session);
-  byId('intake-hint').hidden = unsorted(session.id).length > 0;
   byId('work-empty').textContent = emptyText(session);
+  refreshJumps();
 }
 function render() {
   closeMapView();
@@ -2104,12 +2125,13 @@ function render() {
   const archive = view === 'archive' && !active;
   const title = active?.name || {archive:'Your archive',collection:'Collections',session:'Gallery visits'}[view];
   const subtitle = active?.type === 'session' ? [active.venue,dayDate(active.date)].filter(Boolean).map(escapeHtml).join(' · ') : '';
-  const action = active ? `${icon('edit')}Edit` : '';
+  const kind = active?.type === 'session' ? 'visit' : 'collection';
+  const action = active ? `<button class="icon-btn" data-action="group" aria-label="Edit ${kind}" title="Edit ${kind}">${icon('edit')}</button>` : '';
   const main = byId('main');
   main.classList.toggle('tab-page', !active);
   main.innerHTML = `${active ? `<button class="back" data-action="back">${icon('back')}All ${view === 'session' ? 'visits' : 'collections'}</button>` : ''}
-    ${leadHtml(escapeHtml(title), subtitle, action ? `<button data-action="group">${action}</button>` : '', !active)}
-    ${active?.type === 'session' ? intakeButtons(active) + notesSection({visit:active}) + '<h3>Artworks</h3>' : ''}
+    ${leadHtml(escapeHtml(title), subtitle, action, active ? null : true)}
+    ${active?.type === 'session' ? intakeButtons() : ''}
     ${view === 'archive' && !active ? backupReminder() + suggestionList() : ''}
     ${gallery ? `<div class="tools"><input type="search" id="search" aria-label="Search artworks" placeholder="Search artworks…" value="${escapeHtml(query)}">
       <button type="button" class="icon-btn${archive && filtering() ? ' active' : ''}" id="tools-toggle" data-action="tools" aria-expanded="${toolsOpen}" aria-controls="tool-panel"
@@ -2117,10 +2139,10 @@ function render() {
       ${layoutButton()}<button type="button" class="icon-btn" data-action="select" aria-label="Select artworks" title="Select artworks">${icon('select')}</button></div>
       <div class="tool-panel" id="tool-panel" ${toolsOpen ? '' : 'hidden'}><span class="sorting">${sortControls()}</span>
       ${archive ? filterBar() : ''}</div>
-      <p class="result-line"><span class="subtle" id="result-count" aria-live="polite"></span>
+      <p class="result-line"><span class="subtle" id="result-count" aria-live="polite"></span>${active?.type === 'session' ? `<span class="jumps" id="visit-jumps">${visitJumps(active)}</span>` : ''}
       <button type="button" class="link" data-filter="clear" id="result-clear" hidden>Clear filters</button></p>
       <div class="grid" id="work-grid"></div><p class="empty" id="work-empty" hidden></p>
-      ${active?.type === 'session' ? intake(active) : ''}`
+      ${active?.type === 'session' ? intake(active) + notesSection({visit:active}) : ''}`
       : groupList()}`;
   main.setAttribute('aria-busy','false');
   if (gallery) renderWorks();
@@ -3519,7 +3541,8 @@ function notesSection({work, visit}) {
   const own = work ? workNotes(work) : notesFor('session', [visit.id]).sort(byNewest);
   const artist = work ? artistNotes(work) : [];
   const target = work ? `data-notes-work="${escapeHtml(work.id)}"` : `data-notes-visit="${escapeHtml(visit.id)}"`;
-  return `<section class="notes" ${target}><div class="notes-head">${own.length || artist.length ? '<h3>Notes</h3>' : '<span></span>'}
+  if (visit && !own.length) return `<section class="notes" id="visit-notes" ${target} hidden></section>`;
+  return `<section ${visit ? 'id="visit-notes"' : ''} class="notes" ${target}><div class="notes-head">${own.length || artist.length ? '<h3>Notes</h3>' : '<span></span>'}
     <button type="button" data-note-add="1">${icon('note')}Add note</button></div>
     ${own.map(note => noteCard(note)).join('')}${artist.map(note => noteCard(note, `About ${artistOf(work)}`)).join('')}</section>`;
 }
@@ -3530,7 +3553,18 @@ function refreshNotes() {
     const visit = groups.find(item => item.id === section.dataset.notesVisit);
     if (work || visit) section.outerHTML = notesSection(work ? {work} : {visit});
   }
+  refreshJumps();
 }
+// The jumps beside a visit's artwork count lead down to its photos to sort and its notes.
+document.addEventListener('click', event => {
+  const target = byId(event.target.closest('[data-jump]')?.dataset.jump || '');
+  if (!target) return;
+  if (target.id === 'intake') {
+    target.open = true;
+    intakeOpen = true;
+  }
+  target.scrollIntoView({behavior:'smooth',block:'start'});
+});
 document.addEventListener('toggle', event => {
   const key = event.target.dataset?.note;
   if (!key) return;
