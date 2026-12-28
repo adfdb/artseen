@@ -2161,10 +2161,12 @@ function setGroupLayout(key) {
 byId('bar-tools').onclick = event => {
   const locate = event.target.closest('[data-action="locate"]');
   if (locate) locateOnMap(locate);
-  if (!event.target.closest('[data-action="group-layout"]')) return;
+  if (event.target.closest('[data-action="group-layout"]')) cycleGroupLayout();
+};
+function cycleGroupLayout() {
   const index = GROUP_LAYOUTS.findIndex(([key]) => key === groupLayout);
   setGroupLayout(GROUP_LAYOUTS[(index + 1) % GROUP_LAYOUTS.length][0]);
-};
+}
 function groupList() {
   const members = new Map(), waitingIn = new Map();
   const add = (map, key) => map.set(key, (map.get(key) || 0) + 1);
@@ -4313,7 +4315,11 @@ byId('add-options').onclick = event => {
 };
 document.querySelector('nav').onclick = event => {
   const button = event.target.closest('[data-view]');
-  if (button && db) navigate(button.dataset.view);
+  if (!button || !db) return;
+  // Tapping Visits (or Collections) again while its list is showing moves on to the next layout.
+  const again = button.dataset.view === view && !scope && !selecting && (view === 'session' || view === 'collection');
+  if (again) cycleGroupLayout();
+  else navigate(button.dataset.view);
 };
 async function updatePhotos(list, message) {
   if (writing || labelling || !list.length) return;
