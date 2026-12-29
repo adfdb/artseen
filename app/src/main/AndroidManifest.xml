@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Map tiles only; the WebView blocks every other host. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Map tiles and place search (the WebView blocks every other host), and images linked from notes. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -38,6 +39,20 @@
                 <data android:mimeType="image/*"/>
             </intent-filter>
         </activity>
+        <!-- Android WebView: no usage statistics sent to Google from this app. -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true"/>
+        <!-- ML Kit (label text recognition) runs on the phone, but by default it also reports usage
+             (device model, app version, image sizes, timings) to Google through this upload backend.
+             Without it the reports are dropped ("Unknown backend for cct, deleting event batch" in
+             logcat). The library is kept: ML Kit's code refers to it. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove"/>
+        </service>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.capture"

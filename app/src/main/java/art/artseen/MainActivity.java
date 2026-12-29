@@ -77,6 +77,12 @@ public final class MainActivity extends Activity {
     private static final int MAX_DOWNLOAD_BYTES = 15 * 1024 * 1024;
     // A photo edited in another app, read back into the archive.
     private static final int MAX_EDITED_BYTES = 80 * 1024 * 1024;
+    // A photo shared in from another app; anything larger is refused rather than filling the phone.
+    private static final long MAX_SHARED_BYTES = 200L * 1024 * 1024;
+    // Images Android converts for the page are decoded at most this large (sampled down if bigger);
+    // images the page shows as they are may have at most MAX_IMAGE_PIXELS.
+    private static final long MAX_DECODE_PIXELS = 24_000_000L;
+    private static final long MAX_IMAGE_PIXELS = 260_000_000L;
     private static final int URI_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION
             | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
 
@@ -135,7 +141,8 @@ public final class MainActivity extends Activity {
                 Uri url = request.getUrl();
                 if (PAGE.equals(url.toString())) return false;
                 String scheme = url.getScheme();
-                if ("geo".equals(scheme) || "https".equals(scheme)) openExternally(url);
+                // Links in notes open in the browser; nothing else leaves the app (no intent:, file:, javascript:).
+                if ("geo".equals(scheme) || "https".equals(scheme) || "http".equals(scheme)) openExternally(url);
                 return true;
             }
 
@@ -175,7 +182,7 @@ public final class MainActivity extends Activity {
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin,
                                                            GeolocationPermissions.Callback callback) {
-                if (origin == null || !origin.startsWith(ORIGIN) || geoCallback != null) {
+                if (!isOwnOrigin(origin) || geoCallback != null) {
                     callback.invoke(origin, false, false);
                 } else if (hasLocationPermission()) {
                     callback.invoke(origin, true, false);
@@ -206,6 +213,14 @@ public final class MainActivity extends Activity {
         receiveShared(getIntent());
     }
 
+    // Exactly the page's own origin: a prefix test would also pass https://appassets.androidplatform.net.example.
+    private static boolean isOwnOrigin(String origin) {
+        if (origin == null) return false;
+        Uri uri = Uri.parse(origin);
+        return "https".equals(uri.getScheme()) && "appassets.androidplatform.net".equals(uri.getHost())
+                && uri.getPort() == -1;
+    }
+
     // With launchMode singleTask, sharing into a running artseen arrives here.
     @Override
     protected void onNewIntent(Intent intent) {
@@ -228,15 +243,22 @@ public final class MainActivity extends Activity {
         String action = intent.getAction();
         if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
         List<Uri> uris = new ArrayList<>();
-        if (Intent.ACTION_SEND.equals(action)) {
-            addContentUri(uris, intent.getParcelableExtra(Intent.EXTRA_STREAM));
-        } else {
-            ArrayList<Uri> list = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
-            if (list != null) for (Uri uri : list) addContentUri(uris, uri);
-        }
-        ClipData clips = intent.getClipData();
-        if (uris.isEmpty() && clips != null) {
-            for (int i = 0; i < clips.getItemCount(); i++) addContentUri(uris, clips.getItemAt(i).getUri());
+        // Any app can send to artseen: extras of the wrong type, or that cannot be unpacked, are ignored
+        // rather than crashing the app.
+        try {
+            if (Intent.ACTION_SEND.equals(action)) {
+                Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (stream instanceof Uri) addContentUri(uris, (Uri) stream);
+            } else {
+                ArrayList<?> list = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (list != null) for (Object item : list) if (item instanceof Uri) addContentUri(uris, (Uri) item);
+            }
+            ClipData clips = intent.getClipData();
+            if (uris.isEmpty() && clips != null) {
+                for (int i = 0; i < clips.getItemCount(); i++) addContentUri(uris, clips.getItemAt(i).getUri());
+            }
+        } catch (RuntimeException failure) {
+            Log.w("artseen", "Ignoring a share that could not be read", failure);
         }
         intent.setAction(null); // Handle each share once, also after a rotation.
         if (uris.isEmpty()) return;
@@ -247,14 +269,21 @@ public final class MainActivity extends Activity {
                 String extension = type != null && type.endsWith("png") ? ".png"
                         : type != null && type.endsWith("webp") ? ".webp" : ".jpg";
                 String name = UUID.randomUUID() + extension;
+                File target = new File(sharedDirectory(), name);
                 try (InputStream in = getContentResolver().openInputStream(uri);
-                     OutputStream out = new FileOutputStream(new File(sharedDirectory(), name))) {
+                     OutputStream out = new FileOutputStream(target)) {
                     if (in == null) throw new IOException("No data");
                     byte[] buffer = new byte[64 * 1024];
-                    for (int read; (read = in.read(buffer)) > 0; ) out.write(buffer, 0, read);
+                    long total = 0;
+                    for (int read; (read = in.read(buffer)) > 0; ) {
+                        total += read;
+                        if (total > MAX_SHARED_BYTES) throw new IOException("Shared file too large");
+                        out.write(buffer, 0, read);
+                    }
                     names.add(name);
-                } catch (IOException | SecurityException failure) {
+                } catch (IOException | RuntimeException failure) {
                     Log.w("artseen", "Could not copy a shared photo", failure);
+                    if (target.exists() && !target.delete()) Log.w("artseen", "Could not delete " + target);
                 }
             }
             runOnUiThread(() -> {
@@ -477,7 +506,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private static Uri[] selectedImages(Intent data) {
+    private Uri[] selectedImages(Intent data) {
         if (data == null) return null;
         List<Uri> uris = new ArrayList<>();
         ClipData clips = data.getClipData();
@@ -491,8 +520,15 @@ public final class MainActivity extends Activity {
         return uris.isEmpty() ? null : uris.toArray(new Uri[0]);
     }
 
-    private static void addContentUri(List<Uri> uris, Uri uri) {
-        if (uri != null && "content".equals(uri.getScheme())) uris.add(uri);
+    // Only content from other apps: never a file path, and never artseen's own provider, through which
+    // another app could otherwise get artseen to read its private cache files for it.
+    private void addContentUri(List<Uri> uris, Uri uri) {
+        if (isForeignContent(uri)) uris.add(uri);
+    }
+
+    private boolean isForeignContent(Uri uri) {
+        return uri != null && "content".equals(uri.getScheme())
+                && !(getPackageName() + ".capture").equals(uri.getAuthority());
     }
 
     private void clearCapture(boolean keepFile) {
@@ -555,29 +591,61 @@ public final class MainActivity extends Activity {
      */
     private String[] downloadImage(String address) throws IOException {
         URL url = new URL(address);
-        if (!"https".equals(url.getProtocol())) throw new IOException("Only https images are downloaded");
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-        try {
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(30000);
-            connection.setInstanceFollowRedirects(true); // Never from https to http.
-            connection.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8");
-            connection.setRequestProperty("User-Agent", "artseen-android");
-            int status = connection.getResponseCode();
-            if (status != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + status);
-            if (connection.getContentLengthLong() > MAX_DOWNLOAD_BYTES) throw new IOException("Image too large");
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            try (InputStream in = connection.getInputStream()) {
-                byte[] buffer = new byte[64 * 1024];
-                for (int read; (read = in.read(buffer)) > 0; ) {
-                    bytes.write(buffer, 0, read);
-                    if (bytes.size() > MAX_DOWNLOAD_BYTES) throw new IOException("Image too large");
+        // Redirects are followed here, one at a time, so that each address is checked like the first.
+        for (int hop = 0; ; hop++) {
+            if (!"https".equals(url.getProtocol())) throw new IOException("Only https images are downloaded");
+            requirePublicHost(url.getHost());
+            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            try {
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(30000);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8");
+                connection.setRequestProperty("User-Agent", "artseen-android");
+                int status = connection.getResponseCode();
+                if (status >= 300 && status < 400) {
+                    String location = connection.getHeaderField("Location");
+                    if (location == null || hop >= 5) throw new IOException("Too many redirects");
+                    url = new URL(url, location);
+                    continue;
                 }
+                return readDownload(connection, status);
+            } finally {
+                connection.disconnect();
             }
-            return storeImage("note-", bytes.toByteArray());
-        } finally {
-            connection.disconnect();
         }
+    }
+
+    /**
+     * Note images come from addresses in the note's text, which may be pasted from anywhere or come
+     * with a restored backup. Only public internet hosts are contacted, never the phone itself or
+     * the local network (a router's or printer's web page, say).
+     */
+    private static void requirePublicHost(String host) throws IOException {
+        if (host == null || host.isEmpty()) throw new IOException("No host");
+        for (java.net.InetAddress address : java.net.InetAddress.getAllByName(host)) {
+            byte[] raw = address.getAddress();
+            boolean uniqueLocal = raw.length == 16 && (raw[0] & 0xfe) == 0xfc; // fc00::/7
+            boolean sharedSpace = raw.length == 4 && (raw[0] & 0xff) == 100 && (raw[1] & 0xc0) == 64; // 100.64/10
+            if (address.isLoopbackAddress() || address.isAnyLocalAddress() || address.isLinkLocalAddress()
+                    || address.isSiteLocalAddress() || address.isMulticastAddress() || uniqueLocal || sharedSpace) {
+                throw new IOException("Only images on the public internet are downloaded");
+            }
+        }
+    }
+
+    private String[] readDownload(HttpURLConnection connection, int status) throws IOException {
+        if (status != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + status);
+        if (connection.getContentLengthLong() > MAX_DOWNLOAD_BYTES) throw new IOException("Image too large");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (InputStream in = connection.getInputStream()) {
+            byte[] buffer = new byte[64 * 1024];
+            for (int read; (read = in.read(buffer)) > 0; ) {
+                bytes.write(buffer, 0, read);
+                if (bytes.size() > MAX_DOWNLOAD_BYTES) throw new IOException("Image too large");
+            }
+        }
+        return storeImage("note-", bytes.toByteArray());
     }
 
     /**
@@ -589,10 +657,13 @@ public final class MainActivity extends Activity {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
-        if (bounds.outWidth <= 0 || bounds.outMimeType == null) throw new IOException("Not an image");
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outMimeType == null) throw new IOException("Not an image");
+        // A small file can claim an enormous picture; one the page cannot decode would crash it.
+        long pixels = (long) bounds.outWidth * bounds.outHeight;
+        if (pixels > MAX_IMAGE_PIXELS) throw new IOException("Image too large");
         String type = bounds.outMimeType;
         if (!java.util.Set.of("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif").contains(type)) {
-            Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+            Bitmap bitmap = decodeSampled(data, pixels);
             if (bitmap == null) throw new IOException("Cannot decode " + type);
             ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
             bitmap.compress(Bitmap.CompressFormat.JPEG, 92, jpeg);
@@ -607,6 +678,18 @@ public final class MainActivity extends Activity {
             out.write(data);
         }
         return new String[]{name, type};
+    }
+
+    // Decodes image data at the largest power-of-two reduction that stays within MAX_DECODE_PIXELS.
+    private static Bitmap decodeSampled(byte[] data, long pixels) throws IOException {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = 1;
+        while (pixels / ((long) options.inSampleSize * options.inSampleSize) > MAX_DECODE_PIXELS) options.inSampleSize *= 2;
+        try {
+            return BitmapFactory.decodeByteArray(data, 0, data.length, options);
+        } catch (OutOfMemoryError failure) {
+            throw new IOException("Image too large to decode");
+        }
     }
 
     private static byte[] readAll(InputStream in, int limit) throws IOException {
@@ -695,7 +778,7 @@ public final class MainActivity extends Activity {
         try {
             if (key == null) return; // The activity was recreated meanwhile; the page has moved on.
             byte[] data = null;
-            if (returned != null && !returned.equals(sent) && "content".equals(returned.getScheme())) {
+            if (returned != null && !returned.equals(sent) && isForeignContent(returned)) {
                 try (InputStream in = getContentResolver().openInputStream(returned)) {
                     data = readAll(in, MAX_EDITED_BYTES);
                 } catch (IOException | SecurityException failure) {
@@ -750,7 +833,7 @@ public final class MainActivity extends Activity {
     /**
      * The recognised lines with their corner points, grouped in ML Kit's blocks, as JSON:
      * {"blocks":[{"lines":[{"text":"…","corners":[x0,y0,x1,y1,x2,y2,x3,y3]}]}]}. The page
-     * rebuilds paragraphs from the line positions (see layoutText in artseen.html).
+     * rebuilds paragraphs from the line positions (see layoutText in artseen.js).
      */
     static String layout(Text result) {
         JSONArray blocks = new JSONArray();
@@ -1018,8 +1101,12 @@ public final class MainActivity extends Activity {
             Bitmap decoded;
             try {
                 byte[] bytes = Base64.decode(jpegBase64, Base64.DEFAULT);
-                decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-            } catch (IllegalArgumentException failure) {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                decoded = bounds.outWidth > 0 && bounds.outHeight > 0
+                        ? decodeSampled(bytes, (long) bounds.outWidth * bounds.outHeight) : null;
+            } catch (IllegalArgumentException | IOException failure) {
                 decoded = null;
             }
             if (decoded == null) {
