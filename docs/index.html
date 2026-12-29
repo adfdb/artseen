@@ -14,165 +14,237 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#f7f3e8">
+<meta name="theme-color" content="#b8202a">
 <style>
-:root{--paper:#f7f3e8;--ink:#1d1d1b;--muted:#5e5a51;--line:#ddd5c3;--blue:#1747c9;--white:#fffcf5;--yellow:#ffd22e;--red:#e5332a;--well:#ece5d4}
+/* Each part of the page is a room with its own wall colour: red salon, Prussian blue, paper, the logo's yellow. */
+:root{--wall:#b8202a;--wall-dark:#9a1a23;--navy:#1f3359;--paper:#f7f3e8;--label:#fffdf6;--ink:#1d1d1b;--muted:#5e5a51;--line:#ddd5c3;
+  --blue:#1747c9;--yellow:#ffd22e;--red:#e5332a;--cream:#fff6e6}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--blue)}
+h1,h2,h3{font-family:Georgia,serif;font-weight:400;letter-spacing:-.035em;line-height:1.08;margin:0}
 .wrap{max-width:1080px;margin:0 auto;padding:0 clamp(18px,4vw,40px)}
-header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:22px;padding-bottom:22px}
-.brand{display:flex;align-items:center;gap:12px;font:32px Georgia,serif;letter-spacing:-.06em;color:var(--ink);text-decoration:none}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+
+/* The red room: header, the salon wall and the wall label with the introduction. */
+.room-red{background:var(--wall) radial-gradient(ellipse 90% 60% at 50% 0,#cf3540 0,transparent 70%);color:var(--cream)}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1280px;margin:0 auto;
+  padding:22px clamp(16px,4vw,48px)}
+.brand{display:flex;align-items:center;gap:12px;font:32px Georgia,serif;letter-spacing:-.06em;color:inherit;text-decoration:none}
 .brand img{width:52px;height:auto}
-header nav a{color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:.45rem 1rem;font-size:15px;white-space:nowrap}
+header nav a{color:inherit;text-decoration:none;border:1px solid #fff6e680;border-radius:999px;padding:.45rem 1rem;font-size:15px;white-space:nowrap}
+header nav a:hover{background:#ffffff1f}
 @media (max-width:440px){header nav .long{display:none}}
-header nav a:hover{background:var(--well)}
-.hero{padding-top:clamp(28px,6vw,70px);padding-bottom:clamp(24px,4vw,40px);display:grid;gap:40px;align-items:center}
-.hero-phones{display:none}
-@media (min-width:900px){
-  .hero{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr)}
-  .hero-phones{display:block;position:relative;height:540px}
-  .hero-phones img{position:absolute;width:236px;height:auto;aspect-ratio:390/844;border-radius:28px;border:6px solid #1d1d1b;
-    box-shadow:0 2px 4px #1d1d1b14,0 24px 50px #1d1d1b2e;background:var(--well)}
-  .hero-phones img:first-child{left:0;top:34px;transform:rotate(-6deg)}
-  .hero-phones img:last-child{right:0;top:0;transform:rotate(4deg)}
-}
-h1,h2,h3{font-family:Georgia,serif;font-weight:400;letter-spacing:-.035em;line-height:1.1;margin:0}
-h1{font-size:clamp(40px,7vw,76px);max-width:12ch}
-.lede{font-size:clamp(18px,2.2vw,21px);color:var(--muted);max-width:40rem;margin:22px 0 0}
-.lede strong{color:var(--ink);font-weight:500}
-.promises{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 0;padding:0;list-style:none}
-.promises li{display:flex;align-items:center;gap:9px;background:var(--white);border-radius:999px;padding:.5rem 1.05rem .5rem .8rem;
-  font-size:16px;font-weight:600;box-shadow:0 1px 2px #1d1d1b12,0 4px 12px #1d1d1b0d}
+.hero{display:grid;gap:22px;max-width:1280px;margin:0 auto;padding:4px clamp(16px,4vw,48px) clamp(34px,6vw,64px);
+  grid-template-areas:"top" "intro" "rest"}
+/* The wall is hung in three columns. On a phone the first six paintings come before the label and the rest after it;
+   on a wider screen both parts join into one wall beside the label, the first part hanging down to meet the rest. */
+.hero{--gap:clamp(10px,2vw,24px)}
+.walls{display:contents}
+.wall-top{grid-area:top}.wall-rest{grid-area:rest}.intro{grid-area:intro}
+.wall{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+.wall .col{display:flex;flex-direction:column;gap:var(--gap)}
+.wall-top .col{justify-content:flex-end}
+.wall figure{margin:0;padding:clamp(5px,.8vw,9px);box-shadow:0 12px 24px #0006}
+.wall img{display:block;width:100%;height:auto;border:2px solid #0000004d}
+.wall .gold{background:linear-gradient(135deg,#f6d77a,#b8862b 40%,#f3d27a 62%,#8a6114)}
+.wall .black{background:#26221e;padding:clamp(3px,.5vw,6px)}
+.wall .white{background:#f4f1ea;padding:clamp(4px,.7vw,8px)}
+.label{background:var(--label);color:var(--ink);padding:clamp(24px,3.4vw,40px);box-shadow:0 18px 50px #0006;position:relative}
+.label .kicker{margin:0 0 14px;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.label h1{font-size:clamp(42px,6vw,74px);max-width:11ch}
+.lede{font-size:clamp(17px,2vw,19px);color:#4a463d;margin:20px 0 0;max-width:36rem}
+.lede strong{color:var(--ink);font-weight:600}
+.promises{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 0;padding:0;list-style:none}
+.promises li{display:flex;align-items:center;gap:9px;background:#f4eedd;border-radius:999px;padding:.45rem 1rem .45rem .75rem;font-size:15px;font-weight:600}
 .promises li span{width:12px;height:12px;border-radius:50%;flex:none}
-.pledge{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;margin:6px 0 30px}
-.pledge div{border-left:4px solid var(--blue);padding:2px 0 2px 16px}
-.pledge b{display:block;font:24px Georgia,serif;letter-spacing:-.03em;margin-bottom:4px}
-.pledge p{margin:0;color:var(--muted)}
-/* Screenshots: a row of phones that scrolls sideways, like walking along a wall. */
-.shots{display:flex;gap:clamp(16px,3vw,28px);overflow-x:auto;scroll-snap-type:x mandatory;padding:14px clamp(18px,4vw,40px) 30px;
-  margin:0 auto;max-width:1400px;scrollbar-width:thin}
-.shots figure{flex:none;width:clamp(210px,24vw,260px);margin:0;scroll-snap-align:center}
-.shots img{display:block;width:100%;height:auto;aspect-ratio:390/844;border-radius:26px;background:var(--well);
-  border:6px solid #1d1d1b;box-shadow:0 2px 4px #1d1d1b14,0 18px 40px #1d1d1b1f}
-.shots figcaption{font-size:15px;color:var(--muted);margin-top:14px;line-height:1.45}
-.shots figcaption b{display:block;color:var(--ink);font-weight:600}
-.strip-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:6px}
-.strip-head h2{margin:0;font-size:clamp(26px,3.6vw,36px)}
-.hint{font-size:14px;color:var(--muted);margin:0}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;margin-top:26px}
+.button{display:inline-block;background:var(--wall);color:#fff;text-decoration:none;border-radius:12px;padding:.8rem 1.4rem;font-weight:600;font-size:17px}
+.button:hover{background:var(--wall-dark)}
+.how{color:var(--wall);font-weight:600}
+.hero-phone{display:none}
+@media (min-width:900px){
+  .hero{grid-template-columns:minmax(0,500px) minmax(0,1fr);column-gap:clamp(32px,4vw,56px);align-items:start;grid-template-areas:"intro walls"}
+  .walls{display:grid;grid-area:walls;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+  .wall{display:contents}
+  .wall-top .col{grid-row:1;align-self:end}
+  .wall-rest .col{grid-row:2;align-self:start}
+  .wall .col:nth-child(1){grid-column:1}.wall .col:nth-child(2){grid-column:2}.wall .col:nth-child(3){grid-column:3}
+  .intro{position:sticky;top:24px}
+  .hero-phone{display:block;width:210px;height:auto;aspect-ratio:390/844;margin:34px 0 0 auto;transform:rotate(4deg);
+    border-radius:28px;border:6px solid #1d1d1b;box-shadow:0 28px 60px #0007;background:#eee}
+}
+
+/* The blue room: screenshots hung in a row, each with a small wall label. */
+.room-blue{background:var(--navy);color:var(--cream);padding:clamp(40px,6vw,72px) 0 clamp(30px,4vw,48px)}
+.strip-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:10px}
+.strip-head h2{font-size:clamp(30px,4.5vw,46px)}
+.hint{font-size:14px;color:#fff6e6b3;margin:6px 0 0}
 .arrows{display:none;gap:8px}
-.arrows button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--white);color:var(--ink);
-  font-size:22px;line-height:1;cursor:pointer}
-.arrows button:hover{background:var(--well)}
-.arrows button:disabled{opacity:.35;cursor:default}
+.arrows button{width:44px;height:44px;border-radius:50%;border:1px solid #fff6e666;background:transparent;color:var(--cream);font-size:22px;line-height:1;cursor:pointer}
+.arrows button:hover{background:#ffffff1f}
+.arrows button:disabled{opacity:.3;cursor:default}
+.shots{display:flex;gap:clamp(18px,3vw,32px);overflow-x:auto;scroll-snap-type:x mandatory;padding:18px clamp(18px,4vw,40px) 26px;
+  margin:0 auto;max-width:1400px;scrollbar-width:thin;scrollbar-color:#fff6e655 transparent}
+.shots figure{flex:none;width:clamp(210px,24vw,250px);margin:0;scroll-snap-align:center}
+.shots img{display:block;width:100%;height:auto;aspect-ratio:390/844;border-radius:26px;background:#2c4270;
+  border:6px solid #111;box-shadow:0 20px 44px #0008}
+.shots figcaption{background:var(--label);color:var(--muted);font-size:14px;line-height:1.45;margin:22px 6px 0;padding:12px 14px;box-shadow:0 6px 16px #0005}
+.shots figcaption b{display:block;color:var(--ink);font:17px Georgia,serif;letter-spacing:-.02em;margin-bottom:3px}
 @media (min-width:700px){
   .arrows{display:flex}
   .shots{mask-image:linear-gradient(to right,transparent 0,#000 34px,#000 calc(100% - 34px),transparent 100%)}
 }
-section{padding:clamp(34px,6vw,64px) 0}
+
+/* The paper room: what it does, as wall labels. */
+section{padding:clamp(40px,6vw,72px) 0}
 h2{font-size:clamp(30px,4.5vw,46px);margin-bottom:28px}
-.features{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
-.feature{background:var(--white);border-radius:14px;padding:22px 24px 24px;box-shadow:0 1px 2px #1d1d1b12,0 6px 18px #1d1d1b0d}
+.features{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px}
+.feature{background:var(--label);padding:22px 24px 24px;box-shadow:0 1px 2px #1d1d1b14,0 10px 24px #1d1d1b14;border-top:5px solid var(--c)}
 .feature h3{font-size:23px;margin-bottom:10px}
 .feature p{margin:0;color:var(--muted)}
-.feature svg{width:42px;height:42px;padding:9px;border-radius:12px;margin-bottom:14px;fill:none;stroke:currentColor;stroke-width:2;
-  stroke-linecap:round;stroke-linejoin:round}
-.steps{list-style:none;counter-reset:step;padding:0;margin:0 0 26px;display:grid;gap:14px;max-width:44rem}
+.feature svg{width:42px;height:42px;padding:9px;border-radius:50%;margin-bottom:12px;fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round;background:var(--c);color:#fff}
+
+/* The yellow room: the promise and how to install. */
+.room-yellow{background:var(--yellow)}
+.pledge{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;margin:0 0 36px}
+.pledge div{background:var(--label);padding:20px 22px;box-shadow:0 10px 24px #6b52001f;border-left:6px solid var(--c)}
+.pledge b{display:block;font:24px Georgia,serif;letter-spacing:-.03em;margin-bottom:4px}
+.pledge p{margin:0;color:var(--muted)}
+.install{background:var(--label);padding:clamp(22px,3vw,34px);box-shadow:0 10px 24px #6b52001f;max-width:52rem}
+.install h3{font-size:28px;margin:0 0 16px}
+.steps{list-style:none;counter-reset:step;padding:0;margin:0 0 22px;display:grid;gap:14px}
 .steps li{counter-increment:step;display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start}
-.steps li::before{content:counter(step);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;
-  background:var(--blue);color:var(--white);font-weight:600}
+.steps li::before{content:counter(step);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--yellow);font-weight:700}
 .steps b{font-weight:600}
-.get h3{font-size:26px;margin:8px 0 14px}
-.get .small{max-width:44rem}
-.get{background:var(--white);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.get p{max-width:44rem}
-.button{display:inline-block;background:var(--blue);color:var(--white);text-decoration:none;border-radius:10px;padding:.75rem 1.3rem;font-weight:500}
-.button:hover{background:#1239a3}
-.button.quiet{background:var(--white);color:var(--ink);border:1px solid var(--line)}
-.button.quiet:hover{background:var(--well)}
-.actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:28px}
+.button.quiet{background:var(--label);color:var(--ink);border:1px solid var(--line)}
+.button.quiet:hover{background:#f1ead8}
 .small{font-size:14px;color:var(--muted)}
-code{font-size:15px;background:var(--well);padding:.1rem .35rem;border-radius:5px}
-footer{padding:34px 0 50px;font-size:14px;color:var(--muted)}
-footer ul{columns:2 240px;padding-left:18px;margin:10px 0 6px}
-footer details{margin:0 0 18px}
-footer summary{cursor:pointer;color:var(--ink);font-weight:500}
+
+footer{background:var(--ink);color:#d9d3c4;padding:38px 0 54px;font-size:14px}
 footer a{color:inherit}
+footer ul{columns:2 260px;padding-left:18px;margin:10px 0 6px}
+footer li{margin-bottom:4px;break-inside:avoid}
+footer details{margin:0 0 18px}
+footer summary{cursor:pointer;color:#fff;font-weight:500}
 </style>
 </head>
 <body>
-<header><div class="wrap">
+<div class="room-red">
+<header>
   <a class="brand" href="./"><img src="logo.svg" alt="">artseen</a>
   <nav><a href="https://github.com/adfdb/artseen"><span class="long">Source on </span>GitHub</a></nav>
-</div></header>
+</header>
 
 <main>
-<div class="wrap hero"><div>
-  <h1>Remember the art you see.</h1>
-  <p class="lede"><strong>artseen</strong> (say “art scene”) is a personal art archive for Android. Photograph artworks and their wall labels
-    as you walk through a gallery; artseen groups the photos into artworks, reads the labels, and keeps everything organised by visit:
-    on your phone, offline, and only for you. It is <strong>free and open source</strong>, and it will stay that way.</p>
-  <ul class="promises">
-    <li><span style="background:var(--red)"></span>Free, forever</li>
-    <li><span style="background:var(--yellow)"></span>Open source</li>
-    <li><span style="background:var(--blue)"></span>Privacy first: no account, no ads, no tracking</li>
-  </ul>
-  <div class="actions"><a class="button" href="https://github.com/adfdb/artseen/releases/latest/download/artseen.apk">Download for Android</a>
-    <a class="small" href="#get">How to install</a></div>
+<div class="hero">
+  <div class="intro">
+    <div class="label">
+      <p class="kicker">Android app · free and open source</p>
+      <h1>Remember the art you see.</h1>
+      <p class="lede"><strong>artseen</strong> (say “art scene”) is a personal art archive for Android. Photograph artworks and their wall labels
+        as you walk through a gallery; artseen groups the photos into artworks, reads the labels, and keeps everything organised by visit:
+        on your phone, offline, and only for you.</p>
+      <ul class="promises">
+        <li><span style="background:var(--red)"></span>Free, forever</li>
+        <li><span style="background:var(--yellow)"></span>Open source</li>
+        <li><span style="background:var(--blue)"></span>No account, no ads, no tracking</li>
+      </ul>
+      <div class="actions"><a class="button" href="https://github.com/adfdb/artseen/releases/latest/download/artseen.apk">Download for Android</a>
+        <a class="how" href="#get">How to install</a></div>
+    </div>
+    <img class="hero-phone" src="screenshots/visits.webp" alt="" width="390" height="844">
   </div>
-  <div class="hero-phones" aria-hidden="true">
-    <img src="screenshots/visits.webp" alt="">
-    <img src="screenshots/artwork.webp" alt="">
+  <div class="walls">
+  <div class="wall wall-top">
+    <div class="col">
+      <figure class="white"><img src="art/Mondrian_Composition_1921.webp" alt="Composition with Large Red Plane, Yellow, Black, Grey and Blue, Piet Mondrian, 1921" title="Composition with Large Red Plane, Yellow, Black, Grey and Blue, Piet Mondrian, 1921" width="440" height="439"></figure>
+      <figure class="gold"><img src="art/Van_Gogh_Sunflowers.webp" alt="Sunflowers, Vincent van Gogh, 1888" title="Sunflowers, Vincent van Gogh, 1888" width="346" height="440"></figure>
+    </div>
+    <div class="col">
+      <figure class="white"><img src="art/Hokusai_Great_Wave.webp" alt="Under the Wave off Kanagawa (The Great Wave), Katsushika Hokusai, c. 1830–1832" title="Under the Wave off Kanagawa (The Great Wave), Katsushika Hokusai, c. 1830–1832" width="440" height="304"></figure>
+      <figure class="black"><img src="art/Marc_Blue_Horse_I.webp" alt="Blue Horse I, Franz Marc, 1911" title="Blue Horse I, Franz Marc, 1911" width="329" height="440"></figure>
+    </div>
+    <div class="col">
+      <figure class="gold"><img src="art/Girl_with_a_Pearl_Earring.webp" alt="Girl with a Pearl Earring, Johannes Vermeer, c. 1665" title="Girl with a Pearl Earring, Johannes Vermeer, c. 1665" width="372" height="440"></figure>
+      <figure class="gold"><img src="art/The_Kiss_Klimt.webp" alt="The Kiss, Gustav Klimt, 1907–1908" title="The Kiss, Gustav Klimt, 1907–1908" width="438" height="440"></figure>
+    </div>
+  </div>
+  <div class="wall wall-rest">
+    <div class="col">
+      <figure class="gold"><img src="art/Van_Gogh_Self-portrait.webp" alt="Self-portrait, Vincent van Gogh, 1887" title="Self-portrait, Vincent van Gogh, 1887" width="349" height="440"></figure>
+      <figure class="black"><img src="art/Mondrian_Red_Tree.webp" alt="Evening; The Red Tree, Piet Mondrian, 1908–1910" title="Evening; The Red Tree, Piet Mondrian, 1908–1910" width="440" height="311"></figure>
+      <figure class="gold"><img src="art/The_Milkmaid_Vermeer.webp" alt="The Milkmaid, Johannes Vermeer, c. 1658" title="The Milkmaid, Johannes Vermeer, c. 1658" width="391" height="440"></figure>
+      <figure class="gold"><img src="art/The_Fighting_Temeraire.webp" alt="The Fighting Temeraire, J. M. W. Turner, 1839" title="The Fighting Temeraire, J. M. W. Turner, 1839" width="440" height="327"></figure>
+    </div>
+    <div class="col">
+      <figure class="gold"><img src="art/Klimt_Judith_I.webp" alt="Judith I, Gustav Klimt, 1901" title="Judith I, Gustav Klimt, 1901" width="215" height="440"></figure>
+      <figure class="gold"><img src="art/Rousseau_Surprised.webp" alt="Surprised!, Henri Rousseau, 1891" title="Surprised!, Henri Rousseau, 1891" width="440" height="352"></figure>
+      <figure class="gold"><img src="art/Schiele_The_Embrace.webp" alt="The Embrace, Egon Schiele, 1917" title="The Embrace, Egon Schiele, 1917" width="440" height="255"></figure>
+      <figure class="gold"><img src="art/The_Tower_of_Babel_Bruegel.webp" alt="The Tower of Babel, Pieter Bruegel the Elder, 1563" title="The Tower of Babel, Pieter Bruegel the Elder, 1563" width="440" height="322"></figure>
+    </div>
+    <div class="col">
+      <figure class="gold"><img src="art/The_Night_Watch.webp" alt="The Night Watch, Rembrandt van Rijn, 1642" title="The Night Watch, Rembrandt van Rijn, 1642" width="440" height="358"></figure>
+      <figure class="black"><img src="art/Kandinsky_Impression_III.webp" alt="Impression III (Concert), Wassily Kandinsky, 1911" title="Impression III (Concert), Wassily Kandinsky, 1911" width="440" height="339"></figure>
+      <figure class="gold"><img src="art/The_Hunters_in_the_Snow.webp" alt="The Hunters in the Snow, Pieter Bruegel the Elder, 1565" title="The Hunters in the Snow, Pieter Bruegel the Elder, 1565" width="440" height="313"></figure>
+      <figure class="gold"><img src="art/The_Goldfinch_painting.webp" alt="The Goldfinch, Carel Fabritius, 1654" title="The Goldfinch, Carel Fabritius, 1654" width="288" height="440"></figure>
+    </div>
+  </div>
   </div>
 </div>
+</div>
 
+<div class="room-blue">
 <div class="wrap strip-head">
   <div><h2>A look inside</h2><p class="hint">Swipe or scroll sideways to see more.</p></div>
   <div class="arrows"><button type="button" data-scroll="-1" aria-label="Previous screenshots">‹</button><button type="button" data-scroll="1" aria-label="Next screenshots">›</button></div>
 </div>
 <div class="shots" id="shots" aria-label="Screenshots">
-  <figure><img src="screenshots/visits.webp" alt="The Visits tab: cards for gallery visits, each with a cover photo, place, date and number of artworks" loading="lazy">
+  <figure><img src="screenshots/visits.webp" alt="The Visits tab: cards for gallery visits, each with a cover photo, place, date and number of artworks" loading="lazy" width="390" height="844">
     <figcaption><b>Your gallery visits</b>Each visit with its place, date, artworks and a pin to find it on the map.</figcaption></figure>
-  <figure><img src="screenshots/visit.webp" alt="An opened visit to the Rijksmuseum with four artworks in a grid" loading="lazy">
+  <figure><img src="screenshots/visit.webp" alt="An opened visit to the Rijksmuseum with three artworks in a grid" loading="lazy" width="390" height="844">
     <figcaption><b>A visit</b>The artworks you saw that day, ready to search, sort and filter.</figcaption></figure>
-  <figure><img src="screenshots/artwork.webp" alt="Girl with a Pearl Earring in the artwork view, with its label photo below" loading="lazy">
-    <figcaption><b>An artwork</b>Pinch to zoom into the photo; tap the label photo to see it large.</figcaption></figure>
-  <figure><img src="screenshots/artwork-notes.webp" alt="The same artwork scrolled down: Share, Search and Note buttons, the description, a note, and details" loading="lazy">
+  <figure><img src="screenshots/artwork.webp" alt="Girl with a Pearl Earring in the artwork view, with its label photo below" loading="lazy" width="390" height="844">
+    <figcaption><b>An artwork</b>Pinch to zoom into the photo; tap the label photo to see it large. Like it, or add it to a collection.</figcaption></figure>
+  <figure><img src="screenshots/artwork-notes.webp" alt="The same artwork scrolled down: Share, Search and Note buttons, the description, a note, and details" loading="lazy" width="390" height="844">
     <figcaption><b>Details and notes</b>Share a photo, search the web for it, and keep notes about the work or the artist.</figcaption></figure>
-  <figure><img src="screenshots/sort.webp" alt="A visit’s Photos to sort: a painting and its label grouped together as one artwork" loading="lazy">
+  <figure><img src="screenshots/sort.webp" alt="A visit’s Photos to sort: a painting by Egon Schiele and its label grouped together as one artwork" loading="lazy" width="390" height="844">
     <figcaption><b>Photos to sort</b>Photos you take wait here, already grouped into artworks with their labels. Save them all at once.</figcaption></figure>
-  <figure><img src="screenshots/archive.webp" alt="The Archive tab: all artworks in a grid with titles, artists and visits" loading="lazy">
+  <figure><img src="screenshots/archive.webp" alt="The Archive tab: all artworks in a grid with titles, artists and visits" loading="lazy" width="390" height="844">
     <figcaption><b>The archive</b>Everything you have seen, in one place. Tap the tab again for a compact grid.</figcaption></figure>
-  <figure><img src="screenshots/map.webp" alt="The Map tab: pins for visits in London, Paris, the Netherlands and Vienna on an OpenStreetMap map" loading="lazy">
+  <figure><img src="screenshots/map.webp" alt="The Map tab: pins for visits in London, the Netherlands, Munich and Vienna on an OpenStreetMap map" loading="lazy" width="390" height="844">
     <figcaption><b>The map</b>Where you saw it: visits and artworks on an OpenStreetMap map.</figcaption></figure>
+</div>
 </div>
 
 <section><div class="wrap">
   <h2>Made for walking through a gallery</h2>
   <div class="features">
-    <div class="feature"><svg viewBox="0 0 24 24" style="background:#fbe4e2;color:#c0281f" aria-hidden="true"><path d="M3.5 8.5A1.5 1.5 0 0 1 5 7h2.5l1.8-2.5h5.4L16.5 7H19a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/><circle cx="12" cy="13" r="3.5"/></svg><h3>Photograph, sort later</h3>
+    <div class="feature" style="--c:var(--red)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5A1.5 1.5 0 0 1 5 7h2.5l1.8-2.5h5.4L16.5 7H19a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/><circle cx="12" cy="13" r="3.5"/></svg><h3>Photograph, sort later</h3>
       <p>Take photos of artworks and their labels without stopping. They wait under the visit’s Photos to sort, grouped by when you took them, and become artworks in one go.</p></div>
-    <div class="feature"><svg viewBox="0 0 24 24" style="background:#fff3c4;color:#8a6a00" aria-hidden="true"><path d="M3.8 12.2V4.5a.7.7 0 0 1 .7-.7h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-6.8 6.8a1 1 0 0 1-1.4 0z"/><circle cx="8.3" cy="8.3" r="1.6"/></svg><h3>Labels read for you</h3>
+    <div class="feature" style="--c:#d9a400"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 12.2V4.5a.7.7 0 0 1 .7-.7h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-6.8 6.8a1 1 0 0 1-1.4 0z"/><circle cx="8.3" cy="8.3" r="1.6"/></svg><h3>Labels read for you</h3>
       <p>Mark a photo as a label and its text is read on the phone, with no internet needed, to fill in the title, artist and description.</p></div>
-    <div class="feature"><svg viewBox="0 0 24 24" style="background:#e3e9fb;color:#1747c9" aria-hidden="true"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z M9 4.5v13M15 6.5v13"/></svg><h3>Visits, collections, map</h3>
-      <p>Artworks join the visit of that day and place by themselves. Gather favourites into collections, and see where you saw everything on the map.</p></div>
-    <div class="feature"><svg viewBox="0 0 24 24" style="background:#e3e9fb;color:#1747c9" aria-hidden="true"><path d="M6 3.5h8.5l4 4v13H6z M14 3.5v4.5h4.5 M9 13h6.5M9 16.5h4.5"/></svg><h3>Notes that stay</h3>
+    <div class="feature" style="--c:var(--blue)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z M9 4.5v13M15 6.5v13"/></svg><h3>Visits, collections, map</h3>
+      <p>Artworks join the visit of that day and place by themselves. Like your favourites, gather them into collections, and see where you saw everything on the map.</p></div>
+    <div class="feature" style="--c:var(--blue)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8.5l4 4v13H6z M14 3.5v4.5h4.5 M9 13h6.5M9 16.5h4.5"/></svg><h3>Notes that stay</h3>
       <p>Paste what you learned, from a guide, a book or an AI assistant, as a note about an artwork, an artist or a visit. Formatting is kept, and linked images are saved for offline reading.</p></div>
-    <div class="feature"><svg viewBox="0 0 24 24" style="background:#fbe4e2;color:#c0281f" aria-hidden="true"><path d="M12 3.5l7 2.8v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.3z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><h3>Privacy by design</h3>
+    <div class="feature" style="--c:var(--red)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l7 2.8v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.3z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><h3>Privacy by design</h3>
       <p>No account, no cloud, no ads and no tracking. The archive lives only on your phone. The network is used for map tiles, place search and note images, and when you tap Share or Search.</p></div>
-    <div class="feature"><svg viewBox="0 0 24 24" style="background:#fff3c4;color:#8a6a00" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><h3>Yours to keep</h3>
+    <div class="feature" style="--c:#d9a400"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><h3>Yours to keep</h3>
       <p>Export the whole archive as one ZIP file: all details in a JSON file and every photo in a folder, readable without artseen. Restore it whenever you like.</p></div>
   </div>
 </div></section>
 
-<section class="get" id="get"><div class="wrap">
+<section class="room-yellow" id="get"><div class="wrap">
   <h2>Free, open, and built for privacy. For good.</h2>
   <div class="pledge">
-    <div><b>Free, and it stays free</b><p>No price, no subscription, no in-app purchases, no “pro” version. artseen will always be free.</p></div>
-    <div style="border-color:var(--yellow)"><b>Open source</b><p>Every line of code is public under the MIT licence: read it, check it, build it yourself, or improve it.</p></div>
-    <div style="border-color:var(--red)"><b>Your privacy</b><p>Your archive stays on your phone. No account, no ads, no analytics: nothing about you or your art is collected.</p></div>
+    <div style="--c:var(--red)"><b>Free, and it stays free</b><p>No price, no subscription, no in-app purchases, no “pro” version. artseen will always be free.</p></div>
+    <div style="--c:var(--ink)"><b>Open source</b><p>Every line of code is public under the MIT licence: read it, check it, build it yourself, or improve it.</p></div>
+    <div style="--c:var(--blue)"><b>Your privacy</b><p>Your archive stays on your phone. No account, no ads, no analytics: nothing about you or your art is collected.</p></div>
   </div>
+  <div class="install">
   <h3>Install</h3>
   <ol class="steps">
     <li><span><b>Download artseen on your phone.</b> It needs Android 8.0 or newer on a 64-bit ARM phone: almost every phone since about 2017.</span></li>
@@ -183,33 +255,33 @@ footer a{color:inherit}
   <div class="actions"><a class="button" href="https://github.com/adfdb/artseen/releases/latest/download/artseen.apk">Download for Android</a>
     <a class="button quiet" href="https://github.com/adfdb/artseen/releases">All releases</a>
     <a class="button quiet" href="https://github.com/adfdb/artseen">Source code</a></div>
+  </div>
 </div></section>
 </main>
 
 <footer><div class="wrap">
-  <p>The screenshots are of the app itself. The visits in them are made up; the artworks are public-domain reproductions from Wikimedia Commons,
-    shown as if photographed on a gallery wall.</p>
+  <p>The paintings at the top are the example archive shown in the screenshots. The visits are made up; the artworks are
+    public-domain reproductions, shown in the app as if photographed on a gallery wall.</p>
   <details><summary>Image credits</summary>
   <ul>
-    <li><a href="https://commons.wikimedia.org/wiki/File:La_ronda_de_noche,_por_Rembrandt_van_Rijn.jpg">The Night Watch</a>, Rembrandt van Rijn</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Johannes_Vermeer_-_Het_melkmeisje_-_Google_Art_Project.png">The Milkmaid</a>, Johannes Vermeer</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Rembrandt_Harmensz._van_Rijn_-_Portret_van_een_paar_als_oudtestamentische_figuren,_genaamd_%27Het_Joodse_bruidje%27_-_Google_Art_Project.jpg">The Jewish Bride</a>, Rembrandt van Rijn</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Johannes_Vermeer_-_Gezicht_op_huizen_in_Delft,_bekend_als_%27Het_straatje%27_-_Google_Art_Project.jpg">The Little Street</a>, Johannes Vermeer</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg">Girl with a Pearl Earring</a>, Johannes Vermeer</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Vermeer-view-of-delft.jpg">View of Delft</a>, Johannes Vermeer</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Fabritius-vink.jpg">The Goldfinch</a>, Carel Fabritius</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Rembrandt_-_The_Anatomy_Lesson_of_Dr_Nicolaes_Tulp.jpg">The Anatomy Lesson of Dr Nicolaes Tulp</a>, Rembrandt van Rijn</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:The_Arnolfini_portrait_(1434).jpg">The Arnolfini Portrait</a>, Jan van Eyck</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:The_Fighting_Temeraire,_JMW_Turner,_National_Gallery.jpg">The Fighting Temeraire</a>, J. M. W. Turner</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:John_Constable_-_The_Hay_Wain_(1821)_-_National_Gallery.jpg">The Hay Wain</a>, John Constable</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Baigneurs_a_Asnieres.jpg">Bathers at Asnières</a>, Georges Seurat</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Renoir,_Pierre-Auguste_-_Dance_at_Le_Moulin_de_la_Galette,_1876.jpg">Bal du moulin de la Galette</a>, Pierre-Auguste Renoir</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Vincent_van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg">Starry Night Over the Rhône</a>, Vincent van Gogh</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Whistlers_Mother_high_res.jpg">Arrangement in Grey and Black No. 1</a>, James McNeill Whistler</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_Hunters_in_the_Snow_(Winter)_-_Google_Art_Project.jpg">The Hunters in the Snow</a>, Pieter Bruegel the Elder</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_The_Tower_of_Babel_(Vienna)_-_Google_Art_Project_-_edited.jpg">The Tower of Babel</a>, Pieter Bruegel the Elder</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_Peasant_Wedding_-_Google_Art_Project_2.jpg">The Peasant Wedding</a>, Pieter Bruegel the Elder</li>
-    <li><a href="https://commons.wikimedia.org/wiki/File:The_Kiss_-_Gustav_Klimt_-_Google_Cultural_Institute.jpg">The Kiss</a>, Gustav Klimt</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:La_ronda_de_noche,_por_Rembrandt_van_Rijn.jpg">The Night Watch</a>, Rembrandt van Rijn, 1642. Rijksmuseum</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Johannes_Vermeer_-_Het_melkmeisje_-_Google_Art_Project.png">The Milkmaid</a>, Johannes Vermeer, c. 1658. Rijksmuseum</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Zelfportret_Rijksmuseum_SK-A-3262.jpeg">Self-portrait</a>, Vincent van Gogh, 1887. Rijksmuseum</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Piet_Mondrian,_1908-10,_Evening;_Red_Tree_(Avond;_De_rode_boom),_oil_on_canvas,_70_x_99_cm,_Gemeentemuseum_Den_Haag.jpg">Evening; The Red Tree</a>, Piet Mondrian, 1908–1910. Kunstmuseum Den Haag</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Piet_Mondriaan,_1921_-_Composition_en_rouge,_jaune,_bleu_et_noir.jpg">Composition with Large Red Plane, Yellow, Black, Grey and Blue</a>, Piet Mondrian, 1921. Kunstmuseum Den Haag</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg">Girl with a Pearl Earring</a>, Johannes Vermeer, c. 1665. Mauritshuis</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Fabritius-vink.jpg">The Goldfinch</a>, Carel Fabritius, 1654. Mauritshuis</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Franz_Marc_-_Blaues_Pferd_I_-_G_13324_-_Lenbachhaus.jpg">Blue Horse I</a>, Franz Marc, 1911. Lenbachhaus</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Wassily_Kandinsky_-_Impression_III_(Konzert)_-_GMS_78_-_Lenbachhaus.jpg">Impression III (Concert)</a>, Wassily Kandinsky, 1911. Lenbachhaus</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_Hunters_in_the_Snow_(Winter)_-_Google_Art_Project.jpg">The Hunters in the Snow</a>, Pieter Bruegel the Elder, 1565. Kunsthistorisches Museum</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Pieter_Bruegel_the_Elder_-_The_Tower_of_Babel_(Vienna)_-_Google_Art_Project_-_edited.jpg">The Tower of Babel</a>, Pieter Bruegel the Elder, 1563. Kunsthistorisches Museum</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:The_Kiss_-_Gustav_Klimt_-_Google_Cultural_Institute.jpg">The Kiss</a>, Gustav Klimt, 1907–1908. Upper Belvedere</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Gustav_Klimt_039.jpg">Judith I</a>, Gustav Klimt, 1901. Upper Belvedere</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Egon_Schiele_-_Die_Umarmung_-_4438_-_%C3%96sterreichische_Galerie_Belvedere.jpg">The Embrace</a>, Egon Schiele, 1917. Upper Belvedere</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Vincent_van_Gogh_-_Sunflowers_(1888,_National_Gallery_London).jpg">Sunflowers</a>, Vincent van Gogh, 1888. The National Gallery</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:Henri_Rousseau_-_Surprise!.jpg">Surprised!</a>, Henri Rousseau, 1891. The National Gallery</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:The_Fighting_Temeraire,_JMW_Turner,_National_Gallery.jpg">The Fighting Temeraire</a>, J. M. W. Turner, 1839. The National Gallery</li>
+    <li><a href="https://commons.wikimedia.org/wiki/File:1952.343_-_Under_the_Wave_off_Kanagawa_(Kanagawa_oki_nami.jpg">Under the Wave off Kanagawa (The Great Wave)</a>, Katsushika Hokusai, c. 1830–1832. Art Institute of Chicago (photograph CC0)</li>
   </ul>
   </details>
   <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. artseen © 2026 adfdb, MIT licence.</p>
