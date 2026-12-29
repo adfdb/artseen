@@ -71,7 +71,7 @@ h3{font:22px Georgia,serif;letter-spacing:-.03em}
 main:not(.tab-page){padding-top:clamp(10px,2.5vw,32px)}
 main:not(.tab-page) > .back{margin-bottom:6px;min-height:36px}
 .tools{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:16px 0 20px}
-.tick{display:none;position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;border:2px solid white;background:#1d1d1b66;box-shadow:0 1px 4px #0006}
+.tick{display:none;position:absolute;z-index:1;top:8px;left:8px;width:26px;height:26px;border-radius:50%;border:2px solid white;background:#1d1d1b66;box-shadow:0 1px 4px #0006}
 .selecting .tick{display:block}
 .card.marked .tick{background:var(--blue)}
 .card.marked .tick::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:white;font-size:15px;font-weight:bold}
@@ -351,12 +351,13 @@ button.group-edit:hover{background:var(--tonal);color:var(--ink)}
 .sheet-rule{border:0;border-top:1px solid var(--line);margin:6px 0}
 .sheet-where{margin:0 0 4px}
 /* Photos in the artwork form: badges on the photo, small round tools under it (the active ones highlighted). */
-.photos{grid-template-columns:repeat(auto-fill,minmax(116px,1fr))}
+.photos{grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}
 .photos .photo-preview{position:relative}
 .photos .badges{position:absolute;left:4px;top:4px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
 .photos .badges .badge{position:static}
-.photo-tools{display:flex;justify-content:center;gap:4px;margin-top:6px}
-.photos .photo-tools button{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;border-radius:50%}
+.photos .photo-bytes{position:absolute;right:4px;bottom:4px;padding:0 6px;border-radius:10px;background:#1d1d1bcc;color:#fff;font-size:11px;line-height:18px;pointer-events:none}
+.photo-tools{display:flex;justify-content:center;gap:3px;margin-top:6px}
+.photos .photo-tools button{width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border-radius:50%}
 .photo-tools .icon{width:18px;height:18px}
 .photo-tools [aria-pressed="true"]{background:var(--yellow);color:var(--ink)}
 .photo-tools [aria-pressed="true"] .icon{fill:currentColor}
@@ -376,6 +377,31 @@ button.group-edit:hover{background:var(--tonal);color:var(--ink)}
 .view-cover.zoomed{touch-action:none}
 .view-cover img{transform-origin:center}
 .view-artist{margin-top:0;color:var(--muted)}
+/* Liked: a heart beside the artwork's title, filled when liked; a small filled heart on its card. */
+.view-title{display:flex;align-items:flex-start;gap:10px}
+.view-title h2{flex:1;min-width:0}
+#view-body > .view-title:first-child{margin-top:20px;padding-right:52px}
+#view-body .view-title{margin-bottom:-8px}
+#view-body .view-title h2{margin-bottom:0}
+/* Hearts inform rather than call: no shading behind them, no red; filled in the text colour when liked. */
+button.like{flex:none;width:44px;min-width:44px;height:44px;margin:-2px -10px 0 0;padding:0;border:0;background:none;color:var(--muted);opacity:.6}
+button.like[aria-pressed="true"]{color:inherit;opacity:.75}
+button.like[aria-pressed="true"] .icon{fill:currentColor}
+button.like .icon{width:22px;height:22px;stroke-width:1.8}
+/* On a card the heart ends the details line, after the size or date: a faint outline to tap, red once
+   liked. The small grid has no details line, so there a liked artwork gets a small heart on its photo. */
+.card-like{display:inline-grid;place-items:center;vertical-align:middle;padding:8px;margin:-8px -8px -8px -4px;color:var(--muted);opacity:.55}
+.card-like .icon{width:15px;height:15px;stroke-width:2}
+.card-like.on{color:inherit;opacity:.6}
+.card-like.on .icon{fill:currentColor}
+@media (hover:hover){.card-like:hover{opacity:1}}
+.selecting .card-like:not(.on){visibility:hidden}
+.liked-mark{display:none}
+.grid.compact .liked-mark{display:grid;position:absolute;z-index:1;top:3px;right:3px;place-items:center;color:#fff;opacity:.85;filter:drop-shadow(0 0 1px #0009)}
+.grid.compact .liked-mark .icon{width:15px;height:15px;fill:currentColor}
+.group .liked-cover{display:grid;place-items:center;color:var(--muted);opacity:.5}
+.group .liked-cover .icon{width:40%;height:40%;fill:currentColor}
+.group .liked-name .icon{width:.8em;height:.8em;margin-right:.25em;vertical-align:-.05em;fill:currentColor;opacity:.55}
 .stepper button.icon-btn{width:40px;min-width:40px;height:40px;min-height:40px}
 .stepper{gap:6px}
 nav button{display:inline-flex;align-items:center;gap:7px}
@@ -409,6 +435,57 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   .tools{flex-wrap:nowrap}
   .map{height:max(300px,calc(100dvh - 222px))}
 }
+/* Photo editor: the photo on a dark mat with a crop frame, the tools under it. */
+#edit-dialog{width:min(1100px,calc(100% - 12px))}
+#edit-dialog[open]{display:flex;flex-direction:column;height:calc(100dvh - 24px)}
+#edit-dialog .dialog-head{padding-block:10px}
+#edit-dialog .dialog-head h2{font-size:26px}
+#edit-dialog .dialog-foot{padding-block:12px}
+.edit-stage{position:relative;flex:1 1 auto;min-height:200px;background:#2a2926;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#edit-canvas{position:absolute;display:block}
+.crop-box{position:absolute;outline:1.5px solid #fff;box-shadow:0 0 0 200vmax #1d1d1bb0;cursor:move;touch-action:none}
+.crop-box::before,.crop-box::after{content:"";position:absolute;pointer-events:none;opacity:0;transition:opacity .15s}
+.crop-box::before{top:0;bottom:0;left:33.33%;right:33.33%;border-inline:1px solid #fff9}
+.crop-box::after{left:0;right:0;top:33.33%;bottom:33.33%;border-block:1px solid #fff9}
+.crop-box.dragging::before,.crop-box.dragging::after{opacity:1}
+.crop-box [data-handle]{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px}
+.crop-box [data-handle]::after{content:"";position:absolute;left:22px;top:22px;width:18px;height:18px;border:0 solid #fff;transform:translate(-3px,-3px)}
+.crop-box [data-handle="nw"]{left:0;top:0;cursor:nwse-resize}
+.crop-box [data-handle="n"]{left:50%;top:0;cursor:ns-resize}
+.crop-box [data-handle="ne"]{left:100%;top:0;cursor:nesw-resize}
+.crop-box [data-handle="e"]{left:100%;top:50%;cursor:ew-resize}
+.crop-box [data-handle="se"]{left:100%;top:100%;cursor:nwse-resize}
+.crop-box [data-handle="s"]{left:50%;top:100%;cursor:ns-resize}
+.crop-box [data-handle="sw"]{left:0;top:100%;cursor:nesw-resize}
+.crop-box [data-handle="w"]{left:0;top:50%;cursor:ew-resize}
+.crop-box [data-handle="nw"]::after{border-width:4px 0 0 4px}
+.crop-box [data-handle="ne"]::after{border-width:4px 4px 0 0;transform:translate(-15px,-3px)}
+.crop-box [data-handle="se"]::after{border-width:0 4px 4px 0;transform:translate(-15px,-15px)}
+.crop-box [data-handle="sw"]::after{border-width:0 0 4px 4px;transform:translate(-3px,-15px)}
+.crop-box [data-handle="n"]::after,.crop-box [data-handle="s"]::after{width:22px;height:4px;background:#fff;transform:translate(-11px,-2px)}
+.crop-box [data-handle="e"]::after,.crop-box [data-handle="w"]::after{width:4px;height:22px;background:#fff;transform:translate(-2px,-11px)}
+.edit-wait{position:absolute;left:0;right:0;bottom:0;margin:0;padding:10px;text-align:center;color:#fff;background:#1d1d1bcc}
+/* Over the photo: whole photo or 1:1, and in 1:1 a hold-to-compare button. */
+.view-switch{position:absolute;top:10px;right:10px;z-index:2;display:flex;padding:3px;border-radius:24px;background:#1d1d1bcc}
+.view-switch button{min-height:38px;height:38px;min-width:48px;padding:0 12px;border-radius:19px;background:transparent;color:#fff;font-weight:600}
+.view-switch button:hover{background:#ffffff26}
+.view-switch button[aria-pressed="true"]{background:#fff;color:var(--ink)}
+.stage-compare{position:absolute;right:10px;bottom:10px;z-index:2;min-height:40px;padding:0 16px;border-radius:20px;background:#1d1d1bcc;color:#fff;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+.stage-compare:hover{background:#1d1d1b}
+.stage-compare[aria-pressed="true"]{background:var(--yellow);color:var(--ink)}
+.stage-crop{position:absolute;left:10px;bottom:10px;z-index:2;min-height:40px;padding:0 14px;border-radius:20px;background:#1d1d1bcc;color:#fff}
+.stage-crop:hover{background:#1d1d1b}
+#detail-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.edit-rows{display:grid;gap:2px;padding:8px clamp(14px,4vw,27px) 0}
+.edit-row{display:flex;align-items:center;gap:6px;min-height:50px}
+.edit-label{flex:none;width:6.6em;font-size:14px}
+.edit-row input[type=range]{flex:1;min-width:60px;margin:0 4px;accent-color:var(--blue)}
+.edit-value{flex:none;width:6.6em;text-align:right;font-size:13px;line-height:1.3;font-variant-numeric:tabular-nums}
+.edit-value small{display:block;min-height:1.3em;color:var(--muted);font-size:12px}
+.edit-value.angle-value{width:3.4em}
+/* Room kept for the hint, so new text does not resize the photo above it. */
+.edit-info{box-sizing:border-box;padding:4px clamp(14px,4vw,27px) 10px;font-size:13px;height:calc(3 * 1.5em + 14px);overflow-y:auto}
 </style>
 </head>
 <body>
@@ -432,9 +509,14 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8.5A1.5 1.5 0 0 1 5 7h2.5l1.8-2.5h5.4L16.5 7H19a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/><circle cx="12" cy="13" r="3.5"/></symbol>
 <symbol id="i-images" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.7"/><path d="M20.5 15.5l-4.5-4.5-8.5 8.5"/></symbol>
 <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 15l6-6M10 9h5v5"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.2s-7.8-4.6-7.8-10.4A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 7.8 2.7c0 5.8-7.8 10.4-7.8 10.4z"/></symbol>
 <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z"/></symbol>
 <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.8 12.2V4.5a.7.7 0 0 1 .7-.7h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-6.8 6.8a1 1 0 0 1-1.4 0z"/><circle cx="8.3" cy="8.3" r="1.6"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.5v6M13.8 10.5v6"/></symbol>
+<symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol>
+<symbol id="i-crop" viewBox="0 0 24 24"><path d="M6.5 2.5v15h15M2.5 6.5h15v15"/></symbol>
+<symbol id="i-rotate-left" viewBox="0 0 24 24"><path d="M4 4.5v5h5"/><path d="M5.6 15a7.5 7.5 0 1 0 1.3-8.2L4 9.5"/></symbol>
+<symbol id="i-rotate-right" viewBox="0 0 24 24"><g transform="matrix(-1 0 0 1 24 0)"><path d="M4 4.5v5h5"/><path d="M5.6 15a7.5 7.5 0 1 0 1.3-8.2L4 9.5"/></g></symbol>
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
 <symbol id="i-visits" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8.5 3v4M15.5 3v4"/></symbol>
 <symbol id="i-visit-add" viewBox="0 0 24 24"><path d="M20.5 12V7a2 2 0 0 0-2-2h-13a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H12M3.5 10h17M8.5 3v4M15.5 3v4M18 15v6M15 18h6"/></symbol>
@@ -489,6 +571,8 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <button type="button" data-bulk="visit">Visit…</button>
 <button type="button" data-bulk="collection">Collection…</button>
 <button type="button" data-bulk="artist">Artist…</button>
+<button type="button" data-bulk="like">Like</button>
+<button type="button" data-bulk="merge" title="Make one artwork of the selected ones">Merge…</button>
 <button type="button" data-bulk="share" data-native hidden>Share</button>
 <button type="button" data-bulk="delete">Delete</button>
 <button type="button" data-bulk="done" class="primary">Done</button>
@@ -632,6 +716,29 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <div class="zoom-frame" id="zoom-frame"><img id="full-photo" alt="" draggable="false"></div>
 <p class="subtle zoom-hint">Pinch or double-tap to zoom, drag to look around, swipe for the next photo.</p>
 </dialog>
+<dialog id="edit-dialog" aria-labelledby="edit-heading">
+<div class="dialog-head"><h2 id="edit-heading">Edit photo</h2><div class="row"><button type="button" id="edit-reset">Reset</button><button type="button" class="close icon-btn" aria-label="Close without changing the photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div></div>
+<div class="edit-stage" id="edit-stage"><canvas id="edit-canvas"></canvas><canvas id="detail-canvas" hidden></canvas>
+<div class="crop-box" id="crop-box" hidden><span data-handle="nw"></span><span data-handle="n"></span><span data-handle="ne"></span><span data-handle="e"></span><span data-handle="se"></span><span data-handle="s"></span><span data-handle="sw"></span><span data-handle="w"></span></div>
+<div class="view-switch" role="group" aria-label="View"><button type="button" data-view="fit" aria-pressed="true" aria-label="Whole photo" title="Whole photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-fit"/></svg></button><button type="button" data-view="detail" aria-pressed="false" aria-label="Actual pixels, 1:1" title="Actual pixels">1:1</button></div>
+<button type="button" class="stage-crop" id="edit-crop-view" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-crop"/></svg><span>Crop to view</span></button>
+<button type="button" class="stage-compare" id="edit-compare" aria-pressed="false" title="Hold to see the photo as it is now" hidden>Original</button>
+<p class="edit-wait" id="edit-wait" aria-live="polite" hidden></p></div>
+<div class="edit-rows">
+<div class="edit-row"><span class="edit-label" id="orientation-label">Orientation</span>
+<button type="button" class="icon-btn" data-turn="-1" aria-label="Turn left" title="Turn left"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-rotate-left"/></svg></button>
+<button type="button" class="icon-btn" data-turn="1" aria-label="Turn right" title="Turn right"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-rotate-right"/></svg></button>
+<input type="range" id="edit-angle" min="-20" max="20" step="0.5" value="0" aria-label="Straighten" title="Straighten">
+<output class="edit-value angle-value" id="edit-angle-value">0°</output></div>
+<div class="edit-row"><span class="edit-label">Size</span>
+<input type="range" id="size-range" min="0" max="0" step="1" value="0" aria-label="Size">
+<output class="edit-value" id="size-value"><span id="size-dims"></span><small id="size-bytes"></small></output></div>
+</div>
+<p class="subtle edit-info" id="edit-info" aria-live="polite"></p>
+<div class="dialog-foot"><div class="row"><button type="button" id="edit-external" data-native hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-apps"/></svg>Edit in another app…</button>
+<button type="button" id="edit-replace">Replace with…</button></div><button type="button" class="primary" id="edit-done">Done</button></div>
+</dialog>
+<input id="replace-file" type="file" accept="image/*" hidden>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
@@ -987,7 +1094,7 @@ async function runThumbs() {
         console.warn('No thumbnail for', key, failure);
         continue;
       }
-      if (!thumb) continue;
+      if (!thumb || photos.get(key)?.blob !== photo.blob) continue;
       // Read the stored record again, so a change made meanwhile (a new visit, say) is kept.
       await commit(['photos'], tx => {
         const store = tx.objectStore('photos');
@@ -1382,6 +1489,14 @@ async function recognize(blob) {
   });
 }
 const workPhotos = work => work.photos.map(key => photos.get(key)).filter(Boolean);
+// The space an artwork's photos take (thumbnails, a few kB each, not counted).
+const workBytes = work => workPhotos(work).reduce((sum, photo) => sum + (photo.blob?.size || 0), 0);
+// The average photo: several small photos stay apart from one large one.
+const photoBytes = work => workBytes(work) / (workPhotos(work).length || 1);
+const bySize = () => sortBy === 'size' || sortBy === 'photosize';
+// "11 MB", or by size per photo "3.9 MB each" when there are several.
+const sizeText = (work, list = workPhotos(work)) => sortBy === 'photosize' && list.length > 1
+  ? `${formatBytes(photoBytes(work))} each` : formatBytes(workBytes(work));
 // The cover is the photo you starred; before you choose, the first photo that is not a label.
 const coverOf = list => list.find(photo => photo.cover) || list.find(photo => photo.kind === 'art') || list[0];
 const located = list => list.find(photo => photo.kind === 'art' && hasPlace(photo)) || list.find(hasPlace);
@@ -1390,7 +1505,12 @@ function photoPlace(list) {
   return spot ? {lat:spot.lat,lon:spot.lon,source:'photo'} : undefined;
 }
 const unsorted = session => [...photos.values()].filter(photo => photo.session === session && !photo.work).sort(byTime);
+// Liked is a collection of its own making: the artworks with a heart. It is not stored, cannot be
+// renamed or deleted, and shows first under Collections once something is liked.
+const LIKED = {id:'liked',type:'collection',name:'Liked',builtin:true};
+const groupById = key => key === LIKED.id ? LIKED : groups.find(group => group.id === key);
 function inGroup(work, group) {
+  if (group === LIKED) return !!work.liked;
   return group.type === 'session' ? work.session === group.id : work.collections.includes(group.id);
 }
 function matches(work, search) {
@@ -1402,30 +1522,37 @@ function matches(work, search) {
   const index = textKey([work.title || 'Untitled',artistOf(work),work.description,work.place?.name,...associated,...notesText].join(' '));
   return textKey(search).trim().split(/\s+/).every(word => index.includes(word));
 }
+// Inside the card's button, so a tappable span rather than a button of its own (see the click handler).
+const likeHeart = work => `<span class="card-like${work.liked ? ' on' : ''}" data-like-work="${escapeHtml(work.id)}" aria-hidden="true"
+  title="${work.liked ? 'Liked · tap to unlike' : 'Like'}">${icon('heart')}</span>`;
 function workCard(work) {
   const list = workPhotos(work);
   const photo = coverOf(list);
   const session = view !== 'session' && groups.find(group => group.id === work.session);
   const time = photo?.taken || (work.sample ? 0 : work.added);
-  const info = [session?.name || work.place?.name, time && shortDate(time)].filter(Boolean).map(escapeHtml).join(' · ');
+  // Inside a visit, the details line also gives the size of the artwork's photos.
+  const sizeInInfo = view === 'session' && !!scope && !compact && list.length > 0;
+  const info = [session?.name || work.place?.name, time && shortDate(time), sizeInInfo && sizeText(work, list)].filter(Boolean).map(escapeHtml).join(' · ');
   const name = [work.title || 'Untitled', artistOf(work)].filter(Boolean).join(', ');
   return `<article class="card${marked.has(work.id) ? ' marked' : ''}"><button class="work" data-art="${escapeHtml(work.id)}"
     ${compact ? `aria-label="${escapeHtml(name)}" title="${escapeHtml(name)}"` : ''}
     ${selecting ? `aria-pressed="${marked.has(work.id)}"` : ''}>
-    <span class="cover"><span class="tick" aria-hidden="true"></span>${photo ? `<img alt="" loading="lazy" ${thumbSrc(photo)}>` : `<span class="subtle">${compact ? escapeHtml(work.title || 'Untitled') : 'No photo'}</span>`}
-    ${list.length > 1 ? `<span class="count">${count(list.length,'photo')}</span>` : ''}</span>
+    <span class="cover"><span class="tick" aria-hidden="true"></span>${work.liked ? `<span class="liked-mark" aria-hidden="true">${icon('heart')}</span>` : ''}${photo ? `<img alt="" loading="lazy" ${thumbSrc(photo)}>` : `<span class="subtle">${compact ? escapeHtml(work.title || 'Untitled') : 'No photo'}</span>`}
+    ${bySize() && list.length && !sizeInInfo ? `<span class="count">${sizeText(work, list)}${list.length > 1 ? ` · ${count(list.length,'photo')}` : ''}</span>`
+      : list.length > 1 ? `<span class="count">${count(list.length,'photo')}</span>` : ''}</span>
     <strong>${escapeHtml(work.title || 'Untitled')}</strong>
     ${artistOf(work) ? `<span class="artist">${escapeHtml(artistOf(work))}</span>` : ''}
-    ${info ? `<span class="subtle">${info}</span>` : ''}
+    <span class="subtle">${info ? `${info} ` : ''}${likeHeart(work)}</span>
     </button></article>`;
 }
 // ---------- Archive filters: combine with each other and with search ----------
-const filters = {loose:false,details:false,noPlace:false,collection:''};
+const filters = {liked:false,loose:false,details:false,noPlace:false,collection:''};
 // Sorting and filters sit in a panel under the search field, opened with the sliders button.
 let toolsOpen = false;
-const FILTERS = [['loose','Not in a visit'],['details','Needs details'],['noPlace','No location']];
-const filtering = () => filters.loose || filters.details || filters.noPlace || !!filters.collection;
+const FILTERS = [['liked','Liked'],['loose','Not in a visit'],['details','Needs details'],['noPlace','No location']];
+const filtering = () => filters.liked || filters.loose || filters.details || filters.noPlace || !!filters.collection;
 function passesFilters(work) {
+  if (filters.liked && !work.liked) return false;
   if (filters.loose && sessionOf(work)) return false;
   if (filters.details && work.title && (work.artist || work.artistUnknown)) return false;
   if (filters.noPlace && placeOf(work)?.spot) return false;
@@ -1478,6 +1605,8 @@ function updateSelectBar() {
   const visible = shownWorks.length > 0 && shownWorks.every(key => marked.has(key));
   selectBar.querySelector('[data-bulk="all"]').textContent = visible ? 'Select none' : 'Select all';
   selectBar.querySelectorAll('[data-bulk]:not([data-bulk="all"]):not([data-bulk="done"])').forEach(button => {button.disabled = !marked.size;});
+  selectBar.querySelector('[data-bulk="merge"]').disabled = marked.size < 2;
+  selectBar.querySelector('[data-bulk="like"]').textContent = marked.size && markedWorks().every(work => work.liked) ? 'Unlike' : 'Like';
 }
 const markedWorks = () => works.filter(work => marked.has(work.id));
 // Long-press on a card starts selecting with that card.
@@ -1611,6 +1740,19 @@ async function bulkCollection() {
       : `Added ${count(changed.length,'artwork')} to “${collection.name}”`);
   });
 }
+// Likes the selected artworks; when all of them are liked already, unlikes them.
+function bulkLike() {
+  const list = markedWorks();
+  if (!list.length) return;
+  const liked = !list.every(work => work.liked);
+  const changed = list.map(work => ({...work,liked}));
+  act(async () => {
+    await saveWorks(changed);
+    endSelecting();
+    render();
+    status(liked ? `Liked ${count(changed.length,'artwork')}` : `${count(changed.length,'artwork')} no longer liked`);
+  });
+}
 async function bulkArtist() {
   const list = markedWorks();
   const answer = await askName({title:`Artist of ${count(list.length,'artwork')}`,label:'Artist',ok:'Set artist',
@@ -1622,6 +1764,76 @@ async function bulkArtist() {
     endSelecting();
     render();
     status(`Artist set for ${count(changed.length,'artwork')}`);
+  });
+}
+// ---- Merge: the selected artworks become one, the one whose details you keep. Its photos come
+// first, then the others' in the order they were seen; their notes move with them. Empty fields
+// are filled from the others, descriptions are combined and collections joined. Split them… in Edit undoes it.
+function pickMerge(list) {
+  byId('picker-heading').textContent = `Merge ${count(list.length,'artwork')}: keep whose details?`;
+  byId('picker-options').innerHTML = '<p class="subtle sheet-where">All photos and notes go into the one you choose; empty fields are filled from the others. Edit → Split them… takes it apart again.</p>'
+    + list.map(work => {
+      const pictures = workPhotos(work), cover = coverOf(pictures);
+      return `<button type="button" class="visit-choice" data-pick-visit="${escapeHtml(work.id)}">
+        ${cover ? `<img alt="" ${thumbSrc(cover)}>` : '<span class="no-cover"></span>'}
+        <span><strong>${escapeHtml(work.title || 'Untitled')}</strong></span>
+        <span class="subtle">${[artistOf(work), sessionOf(work)?.name, count(pictures.length,'photo')].filter(Boolean).map(escapeHtml).join(' · ')}</span></button>`;
+    }).join('');
+  visitPicker.showModal();
+  return new Promise(resolve => {pickerResolve = resolve;});
+}
+function mergedWork(kept, others) {
+  const all = [kept, ...others];
+  const first = key => all.find(work => work[key])?.[key];
+  const merged = {...kept, sample:false};
+  for (const key of ['title','session']) merged[key] = kept[key] || first(key) || '';
+  if (!kept.artist && !kept.artistUnknown) {
+    const named = all.find(work => work.artist || work.artistUnknown);
+    if (named) Object.assign(merged, {artist:named.artist || '', artistUnknown:!!named.artistUnknown});
+  }
+  if (!kept.place) merged.place = others.find(work => work.place)?.place ?? kept.place;
+  // Descriptions are joined, leaving out lines already there (labels read twice, the same medium).
+  const seen = new Set();
+  merged.description = all.map(work => (work.description || '').split('\n').filter(line => {
+    const key = textKey(line).trim();
+    if (key && seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).join('\n').trim()).filter(Boolean).join('\n\n');
+  merged.collections = [...new Set(all.flatMap(work => work.collections || []))];
+  merged.liked = all.some(work => work.liked);
+  merged.photos = all.flatMap(work => work.photos);
+  return merged;
+}
+async function bulkMerge() {
+  const list = markedWorks().sort((a, b) => workTime(a) - workTime(b));
+  if (list.length < 2) return;
+  const choice = await pickMerge(list);
+  const kept = list.find(work => work.id === choice);
+  if (!kept) return;
+  const others = list.filter(work => work !== kept);
+  const merged = mergedWork(kept, others);
+  const keptCover = coverOf(workPhotos(kept));
+  const moved = merged.photos.map(key => photos.get(key)).filter(Boolean).map(photo => ({...photo, work:merged.id, session:merged.session,
+    // The kept artwork's cover stays the cover; without one, the first other cover does.
+    cover:keptCover ? photo === keptCover : photo === coverOf(workPhotos(others.find(work => workPhotos(work).length) || kept))}));
+  const movedNotes = notesFor('work', others.map(work => work.id)).map(note => ({...note, ref:merged.id}));
+  act(async () => {
+    await commit(['works','photos','notes'], tx => {
+      tx.objectStore('works').put(merged);
+      others.forEach(work => tx.objectStore('works').delete(work.id));
+      moved.forEach(photo => tx.objectStore('photos').put(photo));
+      movedNotes.forEach(note => tx.objectStore('notes').put(note));
+    });
+    moved.forEach(photo => photos.set(photo.id, photo));
+    movedNotes.forEach(note => replace(notes, note));
+    const gone = new Set(others.map(work => work.id));
+    works = works.filter(work => !gone.has(work.id));
+    replace(works, merged);
+    endSelecting();
+    render();
+    status(`Merged ${count(list.length,'artwork')} into “${merged.title || 'Untitled'}”`);
+    openView(merged);
   });
 }
 // Shares the cover photo of each selected artwork, all in one go.
@@ -1690,18 +1902,21 @@ selectBar.onclick = event => {
   if (bulk === 'visit') bulkVisit();
   if (bulk === 'collection') bulkCollection();
   if (bulk === 'artist') bulkArtist();
+  if (bulk === 'merge') bulkMerge();
+  if (bulk === 'like') bulkLike();
   if (bulk === 'share') bulkShare();
   if (bulk === 'delete') bulkDelete();
 };
 // ---------- Sorting, with headings where they help ----------
-const SORTS = [['added','Date added'],['seen','Date seen'],['artist','Artist'],['title','Title']];
+const SORTS = [['added','Date added'],['seen','Date seen'],['artist','Artist'],['title','Title'],['size','Size'],['photosize','Size per photo']];
 const remembered = key => { try { return localStorage.getItem(key); } catch { return null; } };
 let sortBy = remembered('artseen-sort') || 'added';
 if (!SORTS.some(([key]) => key === sortBy)) sortBy = 'added';
 // Dates start with the newest and names with A; the arrow button turns the order round.
 let sortReversed = remembered('artseen-sort-reversed') === '1';
 const byDate = sort => sort === 'added' || sort === 'seen';
-const sortDirection = () => byDate(sortBy) ? (sortReversed ? 'Oldest first' : 'Newest first') : (sortReversed ? 'Z–A' : 'A–Z');
+const sortDirection = () => byDate(sortBy) ? (sortReversed ? 'Oldest first' : 'Newest first')
+  : bySize() ? (sortReversed ? 'Smallest first' : 'Largest first') : (sortReversed ? 'Z–A' : 'A–Z');
 const directionButton = () => `<button type="button" id="sort-direction" data-action="sort-direction"
   aria-label="Order: ${sortDirection()}. Tap to reverse">${icon(sortReversed ? 'up' : 'down')}${sortDirection()}</button>`;
 // Compact: small square photos without text, so many more fit on a screen.
@@ -1728,6 +1943,13 @@ const collator = new Intl.Collator(undefined, {sensitivity:'base',numeric:true})
 // Empty names sort after real ones.
 const byName = (a, b) => !a === !b ? collator.compare(a, b) : a ? -1 : 1;
 const monthOf = time => new Date(time).toLocaleDateString(undefined, {month:'long',year:'numeric'});
+// By size: bands, so the large ones stand out.
+const SIZE_BANDS = [[20e6,'Over 20 MB'],[10e6,'10–20 MB'],[5e6,'5–10 MB'],[2e6,'2–5 MB'],[1e6,'1–2 MB'],[1,'Under 1 MB']];
+const PHOTO_BANDS = [[8e6,'Over 8 MB per photo'],[4e6,'4–8 MB per photo'],[2e6,'2–4 MB per photo'],[1e6,'1–2 MB per photo'],[1,'Under 1 MB per photo']];
+function sizeHeading(work) {
+  const [bytes, bands] = sortBy === 'photosize' ? [photoBytes(work), PHOTO_BANDS] : [workBytes(work), SIZE_BANDS];
+  return bands.find(([least]) => bytes >= least)?.[1] || 'No photos';
+}
 function artistHeading(work) {
   if (work.artist) return work.artist;
   return work.artistUnknown ? 'Unknown artist' : 'No artist yet';
@@ -1742,6 +1964,10 @@ function sortWorks(list) {
     || (a.artistUnknown === b.artistUnknown ? 0 : a.artistUnknown ? -1 : 1)
     || byName(a.title || '', b.title || '') || b.added - a.added);
   else if (sortBy === 'title') sorted.sort((a, b) => name(a.title || '', b.title || '') || b.added - a.added);
+  else if (bySize()) {
+    const bytes = new Map(list.map(work => [work.id, sortBy === 'size' ? workBytes(work) : photoBytes(work)]));
+    sorted.sort((a, b) => sign * (bytes.get(b.id) - bytes.get(a.id)) || b.added - a.added);
+  }
   else sorted.sort((a, b) => sign * (b.added - a.added));
   return sorted;
 }
@@ -1751,7 +1977,7 @@ const grid = {entries:[],shown:0,last:null};
 const gridPage = () => compact ? 120 : 36;
 function moreCards() {
   const headingOf = sortBy === 'artist' ? artistHeading
-    : sortBy === 'seen' ? work => monthOf(workTime(work)) : null;
+    : sortBy === 'seen' ? work => monthOf(workTime(work)) : bySize() ? sizeHeading : null;
   const next = grid.entries.slice(grid.shown, grid.shown + gridPage());
   const html = next.map(work => {
     const heading = headingOf?.(work);
@@ -1775,12 +2001,13 @@ function watchGridEnd() {
   gridWatcher.observe(box.lastElementChild);
 }
 function renderWorks() {
-  const active = groups.find(group => group.id === scope);
+  const active = groupById(scope);
   const archive = view === 'archive' && !active;
   const inScope = works.filter(work => !active || inGroup(work,active));
   const entries = sortWorks(inScope.filter(work => matches(work,query) && (!archive || passesFilters(work))));
-  byId('result-count').textContent = entries.length < inScope.length
-    ? `${entries.length} of ${count(inScope.length,'artwork')}` : count(entries.length,'artwork');
+  byId('result-count').textContent = (entries.length < inScope.length
+    ? `${entries.length} of ${count(inScope.length,'artwork')}` : count(entries.length,'artwork'))
+    + (bySize() ? ` · ${formatBytes(entries.reduce((sum, work) => sum + workBytes(work), 0))} of photos` : '');
   Object.assign(grid, {entries,shown:0,last:null});
   byId('work-grid').innerHTML = '';
   moreCards();
@@ -1792,7 +2019,7 @@ function renderWorks() {
   byId('result-clear').hidden = !(archive && filtering());
   byId('work-empty').textContent = archive && filtering() ? 'No artworks match these filters.'
     : query.trim() ? 'No artworks match your search.'
-    : active?.type === 'session' ? emptyText(active) : 'Add an artwork to get started.';
+    : active?.type === 'session' ? emptyText(active) : active === LIKED ? 'Tap the heart beside an artwork’s title to see it here.' : 'Add an artwork to get started.';
 }
 const emptyText = session => unsorted(session.id).length ? 'Sort the photos under Photos to sort into artworks.'
   : 'Tap ＋ to photograph artworks and their labels, or to choose photos you took here. They wait under Photos to sort, grouped into artworks for you to check.';
@@ -2134,7 +2361,7 @@ function render() {
     renderMap();
     return;
   }
-  const active = groups.find(group => group.id === scope);
+  const active = groupById(scope);
   const gallery = view === 'archive' || active;
   const archive = view === 'archive' && !active;
   const title = active?.name || {archive:'Your archive',collection:'Collections',session:'Gallery visits'}[view];
@@ -2144,7 +2371,7 @@ function render() {
   const placeDate = active?.type === 'session' ? [active.venue,dayDate(active.date)].filter(Boolean).map(escapeHtml).join(' · ') : '';
   const subtitle = [placeDate, mapLink].filter(Boolean).join('<br>');
   const kind = active?.type === 'session' ? 'visit' : 'collection';
-  const action = active ? `<button class="icon-btn" data-action="group" aria-label="Edit ${kind}" title="Edit ${kind}">${icon('edit')}</button>` : '';
+  const action = active && !active.builtin ? `<button class="icon-btn" data-action="group" aria-label="Edit ${kind}" title="Edit ${kind}">${icon('edit')}</button>` : '';
   const main = byId('main');
   main.classList.toggle('tab-page', !active);
   main.innerHTML = `${active ? `<button class="back" data-action="back">${icon('back')}All ${view === 'session' ? 'visits' : 'collections'}</button>` : ''}
@@ -2222,13 +2449,19 @@ function groupList() {
   }
   for (const photo of photos.values()) if (photo.session && !photo.work) add(waitingIn, photo.session);
   const entries = groups.filter(group => group.type === view).sort((a,b) => b.date?.localeCompare(a.date || '') || a.name.localeCompare(b.name));
+  const liked = view === 'collection' ? works.filter(work => work.liked).length : 0;
+  if (liked) {
+    entries.unshift(LIKED);
+    members.set(LIKED.id, liked);
+  }
   if (!entries.length) return `<p class="empty">No ${groupName(view)}s yet. Tap ＋ and choose New ${groupName(view)}.</p>`;
   return `<div class="grid group-grid${groupLayout === 'rows' ? ' group-rows' : groupLayout === 'grid' ? ' group-tiles' : ''}">${entries.map(group => {
     const waiting = group.type === 'session' ? waitingIn.get(group.id) || 0 : 0;
     const cover = groupCover(group);
     return `<div class="group-card"><button class="group" data-group="${escapeHtml(group.id)}">
-    ${cover ? `<span class="cover"><img alt="" loading="lazy" ${thumbSrc(cover)}></span>` : groupLayout !== 'cards' ? '<span class="cover"></span>' : ''}
-    <span class="group-text"><strong>${escapeHtml(group.name)}</strong>
+    ${cover ? `<span class="cover"><img alt="" loading="lazy" ${thumbSrc(cover)}></span>`
+      : group === LIKED ? `<span class="cover liked-cover">${icon('heart')}</span>` : groupLayout !== 'cards' ? '<span class="cover"></span>' : ''}
+    <span class="group-text"><strong${group === LIKED ? ` class="liked-name">${icon('heart')}` : '>'}${escapeHtml(group.name)}</strong>
     <span class="subtle">${[group.venue,dayDate(group.date)].filter(Boolean).map(escapeHtml).concat(
       // Inside the card's button, so not a button itself; the visit's page has the same as a real link.
       // The pin wraps together with the count rather than onto a line of its own.
@@ -2236,7 +2469,7 @@ function groupList() {
         ? `<span class="nowrap">${escapeHtml(count(members.get(group.id) || 0,'artwork'))} <span class="group-map" data-visit-map="${escapeHtml(group.id)}" aria-hidden="true" title="Show on map">${icon('pin')}</span></span>`
         : escapeHtml(count(members.get(group.id) || 0,'artwork')),
       waiting ? escapeHtml(`${waiting} to sort`) : []).join(' · ')}</span></span>
-    </button><button class="group-edit" data-edit-group="${escapeHtml(group.id)}" aria-label="Edit or delete ${escapeHtml(group.name)}" title="Edit">${icon('edit')}</button></div>`;
+    </button>${group.builtin ? '' : `<button class="group-edit" data-edit-group="${escapeHtml(group.id)}" aria-label="Edit or delete ${escapeHtml(group.name)}" title="Edit">${icon('edit')}</button>`}</div>`;
   }).join('')}</div>`;
 }
 function navigate(nextView, nextScope = '') {
@@ -2304,9 +2537,11 @@ function renderPhotos() {
   const cover = coverOf(artDraft.photos);
   byId('photos').innerHTML = artDraft.photos.map((photo,index) => `<figure class="${photo.kind}">
     <button type="button" class="photo-preview" data-preview="${index}" aria-label="Enlarge photo ${index + 1}"><img ${thumbSrc(photo)}" alt="">
-    <span class="badges">${photo === cover ? '<span class="badge">Cover</span>' : ''}${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</span></button>
+    <span class="photo-bytes">${formatBytes(photo.blob.size)}</span>
+    <span class="badges">${photo === cover ? '<span class="badge">Cover</span>' : ''}${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}${photos.has(photo.id) && photos.get(photo.id).blob !== photo.blob ? '<span class="badge">Edited</span>' : ''}</span></button>
     <div class="photo-tools"><button type="button" data-kind="${index}" aria-pressed="${photo.kind === 'label'}" aria-label="Label photo ${index + 1}" title="Label: its text names the artwork">${icon('tag')}</button>
     <button type="button" data-cover="${index}" aria-pressed="${photo === cover}" aria-label="${photo === cover ? `Photo ${index + 1} is the cover` : `Use photo ${index + 1} as cover`}" title="Cover">${icon('star')}</button>
+    <button type="button" data-edit="${index}" aria-label="Edit photo ${index + 1}: crop, rotate, size" title="Edit: crop, rotate, size">${icon('crop')}</button>
     <button type="button" data-remove="${index}" aria-label="Remove photo ${index + 1}" title="Remove">${icon('trash')}</button></div>
     </figure>`).join('');
   const session = field(artForm,'session').value;
@@ -2341,10 +2576,11 @@ function artHere(asked) {
   useHere(draft, asked, () => draft === artDraft && artDialog.open, renderPlace, field(artForm,'placeName'));
 }
 function openArt(existing, chosen = []) {
-  const active = groups.find(group => group.id === scope);
+  const active = groupById(scope);
   const session = active?.type === 'session' ? active : null;
+  // A new artwork added inside a collection joins it; inside Liked, it is liked.
   artDraft = existing ? {...existing,photos:workPhotos(existing).map(photo => ({...photo}))} : {
-    id:id(),added:Date.now(),collections:active?.type === 'collection' ? [active.id] : [],
+    id:id(),added:Date.now(),collections:active?.type === 'collection' && !active.builtin ? [active.id] : [],...(active === LIKED && {liked:true}),
     session:session?.id || '',photos:chosen.map((photo,index) => ({...photo,kind:photo.kind || 'art'})),
     autoVisit:!session
   };
@@ -2544,7 +2780,13 @@ artForm.addEventListener('submit', event => {
       [...linked,...returned].forEach(photo => tx.objectStore('photos').put(photo));
       deleted.forEach(photo => tx.objectStore('photos').delete(photo.id));
     });
-    [...linked,...returned].forEach(photo => photos.set(photo.id, photo));
+    [...linked,...returned].forEach(photo => {
+      // An edited photo replaces the original.
+      const old = photos.get(photo.id);
+      if (old && old.blob !== photo.blob) releasePhoto(old.blob);
+      if (old?.thumb && old.thumb !== photo.thumb) releasePhoto(old.thumb);
+      photos.set(photo.id, photo);
+    });
     deleted.forEach(photo => {
       photos.delete(photo.id);
       releasePhoto(photo.blob);
@@ -2885,6 +3127,13 @@ globalThis.artseenShared = async () => {
     }
   }))).filter(Boolean);
   if (!files.length) return;
+  // In the photo editor (back from Snapseed, say, with Share → artseen): the shared photo replaces
+  // the one being edited, keeping its date, place and role in the artwork.
+  if (editDialog.open && ed) {
+    replaceFromShare(files[0]);
+    if (files.length > 1) status('Only the first shared photo replaces the one being edited.');
+    return;
+  }
   // In the middle of editing an artwork: the photos join it.
   if (artDialog.open) {
     importFiles(files, 'draft');
@@ -3125,7 +3374,8 @@ function openView(work) {
   const place = placeOf(work);
   const time = cover?.taken;
   byId('view-body').innerHTML = `${cover ? '<div class="view-cover" id="view-cover"></div>' : ''}
-    <h2 id="view-heading">${escapeHtml(work.title || 'Untitled')}</h2>
+    <div class="view-title"><h2 id="view-heading">${escapeHtml(work.title || 'Untitled')}</h2>
+      <button type="button" class="like" data-like="1" aria-pressed="${!!work.liked}" aria-label="Like" title="${work.liked ? 'Liked · tap to unlike' : 'Like'}">${icon('heart')}</button></div>
     ${artistOf(work) ? `<p class="view-artist">${escapeHtml(artistOf(work))}</p>` : ''}
     ${viewList.length > 1 ? `<div class="pool" id="view-photos">${viewList.map((photo, index) => `<button type="button" data-photo="${index}"
       aria-pressed="${index === viewIndex}" aria-label="Show photo ${index + 1} of ${viewList.length}">
@@ -3142,6 +3392,7 @@ function openView(work) {
         <button type="button" class="link" data-change-visit="1">${session ? 'Change' : 'Add to a visit'}</button></dd>
       ${collections.length ? `<dt>Collections</dt><dd>${collections.map(group => escapeHtml(group.name)).join(', ')}</dd>` : ''}
       ${time ? `<dt>Photographed</dt><dd>${escapeHtml(new Date(time).toLocaleString())}</dd>` : ''}
+      ${list.length ? `<dt>Photos</dt><dd>${count(list.length,'photo')} · ${formatBytes(workBytes(work))}</dd>` : ''}
     </dl>`;
   byId('visit-cover').hidden = !session || !cover || groupCover(session) === cover;
   const position = shownWorks.indexOf(work.id);
@@ -3289,6 +3540,26 @@ async function changeVisit(work) {
     status(visit ? `Moved to ${visitLabel(visit)}` : 'Removed from its visit');
   });
 }
+// A heart saves at once. From the artwork view the page behind is redrawn (Liked loses an unliked
+// artwork); on a card only that card's heart changes, so the grid keeps its place and a second tap undoes it.
+function toggleLike(work, after) {
+  const item = {...work,liked:!work.liked};
+  act(async () => {
+    await saveWorks([item]);
+    after(item);
+    status(item.liked ? `Liked “${item.title || 'Untitled'}”` : `“${item.title || 'Untitled'}” no longer liked`);
+  });
+}
+const likeViewed = () => toggleLike(viewing, work => {
+  render();
+  openView(work);
+});
+function likeCard(key) {
+  const work = works.find(item => item.id === key);
+  if (work) toggleLike(work, item => {
+    document.querySelectorAll(`[data-like-work="${CSS.escape(key)}"]`).forEach(heart => {heart.outerHTML = likeHeart(item);});
+  });
+}
 byId('visit-cover').onclick = async () => {
   const session = sessionOf(viewing);
   const cover = viewList[0];
@@ -3433,6 +3704,847 @@ byId('photo-dialog').addEventListener('close', () => {
   zoom.gesture = null;
   setZoom(1, 0, 0);
 });
+// ---------- Photo editor: crop, rotate, straighten and downsize, or edit in another app ----------
+// Works on a copy. Done hands back a new JPEG (or the other app's file as it came), which the
+// artwork form keeps as a pending change until the artwork is saved; the photo keeps its date,
+// map position and label text. Geometry is in full-size pixels of the "frame": the photo turned
+// by the quarter turns. Straightening turns the photo inside that frame, and the crop has to stay
+// on the photo.
+const editDialog = byId('edit-dialog'), editStage = byId('edit-stage'), editCanvas = byId('edit-canvas'), cropBox = byId('crop-box'), detailCanvas = byId('detail-canvas');
+const EDIT_PREVIEW = 1600, EDIT_PAD = 24, EDIT_PAD_TOP = 64;
+// Sizes on the Size slider (longer side, px); the right end is full size.
+const SIZE_STOPS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2400, 2800, 3200, 3600, 4000, 4800, 6000];
+let ed = null, cropDrag = null, detailToken = 0, settleTimer = null;
+function editPhoto(photo) {
+  if (ed) return Promise.resolve(null);
+  return new Promise(resolve => {
+    ed = {photo, original:photo.blob, resolve, result:null, busy:false, note:'', view:'fit', full:null, compare:false, estimates:new Map()};
+    showView();
+    editDialog.showModal();
+    const session = ed;
+    loadEditSource(photo.blob).catch(failure => {
+      console.error(failure);
+      if (session === ed) describeEdit('Could not open this photo for editing.');
+    });
+  });
+}
+const frameOf = () => ed.quarter % 2 ? [ed.H, ed.W] : [ed.W, ed.H];
+const turnOf = () => (ed.quarter * 90 + ed.angle) * Math.PI / 180;
+// Decodes a photo once into a small copy to draw the whole photo; the full size is decoded when
+// the 1:1 view needs it, and again at Done if it was not.
+async function loadEditSource(blob) {
+  const session = ed;
+  setEditBusy(true, 'Opening the photo…');
+  try {
+    const bitmap = await createImageBitmap(blob);
+    if (session !== ed) {
+      bitmap.close();
+      return;
+    }
+    const scale = Math.min(1, EDIT_PREVIEW / Math.max(bitmap.width, bitmap.height));
+    const preview = document.createElement('canvas');
+    preview.width = Math.max(1, Math.round(bitmap.width * scale));
+    preview.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = preview.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, 0, 0, preview.width, preview.height);
+    // A new version of the photo starts over, with the whole photo in view.
+    ed.full?.close();
+    Object.assign(ed, {source:blob, preview, W:bitmap.width, H:bitmap.height, full:null, fullLoading:null, estimates:new Map(), view:'fit'});
+    bitmap.close();
+    showView();
+    resetGeometry();
+  } finally {
+    if (session === ed) setEditBusy(false);
+  }
+}
+function resetGeometry() {
+  Object.assign(ed, {quarter:0, angle:0, size:0, note:'', pan:null});
+  const [bw, bh] = frameOf();
+  ed.crop = {x:0, y:0, w:bw, h:bh};
+  ed.userCrop = {...ed.crop};
+  byId('edit-angle').value = 0;
+  relayout();
+}
+function setEditBusy(busy, message = '') {
+  if (!ed) return;
+  ed.busy = busy;
+  editDialog.querySelectorAll('button:not(.close),input,select').forEach(control => {
+    control.disabled = busy || (!ed.preview && control.id !== 'edit-replace');
+  });
+  showWait(busy ? message : '');
+}
+function showWait(message) {
+  byId('edit-wait').hidden = !message;
+  byId('edit-wait').textContent = message;
+}
+const relayout = () => ed.view === 'detail' ? layoutDetail() : layoutEditor();
+// ---- Fit: the whole photo, with the crop frame.
+function layoutEditor() {
+  if (!ed?.preview || ed.view !== 'fit') return;
+  const [bw, bh] = frameOf();
+  const width = editStage.clientWidth - 2 * EDIT_PAD, height = editStage.clientHeight - EDIT_PAD - EDIT_PAD_TOP;
+  if (width <= 0 || height <= 0) return;
+  ed.k = Math.min(width / bw, height / bh);
+  ed.left = (editStage.clientWidth - bw * ed.k) / 2;
+  ed.top = EDIT_PAD_TOP + (height - bh * ed.k) / 2;
+  const ratio = globalThis.devicePixelRatio || 1;
+  editCanvas.width = Math.max(1, Math.round(bw * ed.k * ratio));
+  editCanvas.height = Math.max(1, Math.round(bh * ed.k * ratio));
+  editCanvas.style.cssText = `left:${ed.left}px;top:${ed.top}px;width:${bw * ed.k}px;height:${bh * ed.k}px`;
+  drawEditor();
+  placeCrop();
+  describeEdit();
+}
+function drawEditor() {
+  const [bw, bh] = frameOf();
+  const screen = editCanvas.getContext('2d');
+  const shown = editCanvas.width / bw;
+  // A size smaller than the screen shows is drawn at that size and enlarged, so its loss shows here too.
+  const scale = Math.min(sizeScale(), shown);
+  const target = scale < shown ? (ed.fitLow ||= document.createElement('canvas')) : editCanvas;
+  if (target !== editCanvas) {
+    target.width = Math.max(1, Math.round(bw * scale));
+    target.height = Math.max(1, Math.round(bh * scale));
+  }
+  const context = target.getContext('2d');
+  const step = target.width / bw;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.fillStyle = '#2a2926';
+  context.fillRect(0, 0, target.width, target.height);
+  context.setTransform(step, 0, 0, step, 0, 0);
+  context.translate(bw / 2, bh / 2);
+  context.rotate(turnOf());
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(ed.preview, -ed.W / 2, -ed.H / 2, ed.W, ed.H);
+  if (target === editCanvas) return;
+  screen.setTransform(1, 0, 0, 1, 0, 0);
+  screen.imageSmoothingEnabled = true;
+  screen.imageSmoothingQuality = 'high';
+  screen.drawImage(target, 0, 0, editCanvas.width, editCanvas.height);
+}
+function placeCrop() {
+  const {crop, k} = ed;
+  cropBox.hidden = false;
+  cropBox.style.cssText = `left:${ed.left + crop.x * k}px;top:${ed.top + crop.y * k}px;width:${crop.w * k}px;height:${crop.h * k}px`;
+}
+// Whether a crop lies inside the frame and, when straightened, on the photo.
+function cropFits({x, y, w, h}) {
+  const [bw, bh] = frameOf(), slack = .5;
+  if (x < -slack || y < -slack || x + w > bw + slack || y + h > bh + slack) return false;
+  if (!ed.angle) return true;
+  const turn = -ed.angle * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn);
+  return [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].every(([px, py]) => {
+    const dx = px - bw / 2, dy = py - bh / 2;
+    return Math.abs(dx * cos - dy * sin) <= bw / 2 + slack && Math.abs(dx * sin + dy * cos) <= bh / 2 + slack;
+  });
+}
+// The largest copy of a crop, shrunk towards the middle, that fits. Crops that fit form a convex
+// set and a point in the middle always fits, so a binary search finds it.
+function fitCrop(rect) {
+  if (cropFits(rect)) return {...rect};
+  const [bw, bh] = frameOf();
+  const at = s => {
+    const w = rect.w * s, h = rect.h * s;
+    const cx = bw / 2 + (rect.x + rect.w / 2 - bw / 2) * s, cy = bh / 2 + (rect.y + rect.h / 2 - bh / 2) * s;
+    return {x:cx - w / 2, y:cy - h / 2, w, h};
+  };
+  let low = 0, high = 1;
+  for (let step = 0; step < 24; step++) {
+    const middle = (low + high) / 2;
+    if (cropFits(at(middle))) low = middle;
+    else high = middle;
+  }
+  return at(low);
+}
+// Moving the crop or one of its edges as far as it can go, across and down separately, so it slides along an edge.
+function draggedCrop({handle, start}, dx, dy) {
+  const least = 48 / ed.k;
+  const minW = Math.min(least, start.w), minH = Math.min(least, start.h);
+  const apply = (rect, mx, my) => {
+    let {x, y, w, h} = rect;
+    if (handle === 'move') return {x:x + mx, y:y + my, w, h};
+    if (handle.includes('w')) {
+      const left = Math.min(x + mx, x + w - minW);
+      w += x - left;
+      x = left;
+    }
+    if (handle.includes('e')) w = Math.max(minW, w + mx);
+    if (handle.includes('n')) {
+      const top = Math.min(y + my, y + h - minH);
+      h += y - top;
+      y = top;
+    }
+    if (handle.includes('s')) h = Math.max(minH, h + my);
+    return {x, y, w, h};
+  };
+  const along = (rect, mx, my) => {
+    const full = apply(rect, mx, my);
+    if (cropFits(full)) return full;
+    let low = 0, high = 1;
+    for (let step = 0; step < 20; step++) {
+      const middle = (low + high) / 2;
+      if (cropFits(apply(rect, mx * middle, my * middle))) low = middle;
+      else high = middle;
+    }
+    return apply(rect, mx * low, my * low);
+  };
+  return along(along(start, dx, 0), 0, dy);
+}
+// A quarter turn: the frame turns, and the crop with it. step 1 is clockwise.
+function rotateEdit(step) {
+  const [bw, bh] = frameOf();
+  const turn = ({x, y, w, h}) => step > 0 ? {x:bh - y - h, y:x, w:h, h:w} : {x:y, y:bw - x - w, w:h, h:w};
+  ed.crop = turn(ed.crop);
+  ed.userCrop = turn(ed.userCrop);
+  ed.quarter = (ed.quarter + step + 4) % 4;
+  layoutEditor();
+}
+const editChanged = () => {
+  const [bw, bh] = frameOf(), crop = ed.crop;
+  return !!(ed.quarter || ed.angle || ed.size || crop.x > .5 || crop.y > .5 || bw - crop.w > .5 || bh - crop.h > .5);
+};
+const sizeScale = () => {
+  const long = Math.max(ed.crop.w, ed.crop.h);
+  return ed.size && ed.size < long ? ed.size / long : 1;
+};
+const sizeDims = (scale = sizeScale()) => `${Math.round(ed.crop.w * scale)} × ${Math.round(ed.crop.h * scale)}`;
+const estimateKey = () => [ed.quarter, ed.angle, ed.size, ...['x','y','w','h'].map(side => Math.round(ed.crop[side]))].join();
+// The Size slider follows the crop: its stops go up to the crop's own size.
+function updateSizeControl() {
+  const long = Math.max(ed.crop.w, ed.crop.h);
+  ed.stops = [...SIZE_STOPS.filter(size => size < long - 1), 0];
+  if (!ed.stops.includes(ed.size)) ed.size = 0;
+  const range = byId('size-range');
+  range.max = ed.stops.length - 1;
+  range.value = ed.stops.indexOf(ed.size);
+  const changed = editChanged();
+  const bytes = changed ? ed.estimates.get(estimateKey()) : ed.source.size;
+  byId('size-dims').textContent = sizeDims();
+  byId('size-bytes').textContent = bytes !== undefined ? `${changed ? '≈ ' : ''}${formatBytes(bytes)}` : '…';
+}
+function describeEdit(message = '') {
+  if (!ed) return;
+  const info = byId('edit-info');
+  byId('edit-angle-value').textContent = `${ed.angle > 0 ? '+' : ''}${ed.angle || 0}°`;
+  if (!ed.preview) {
+    info.textContent = message;
+    return;
+  }
+  updateSizeControl();
+  info.textContent = message || ed.note || (ed.view === 'detail'
+    ? 'The photo at the chosen size, close up. Pinch or double-tap to zoom, drag to look around; hold Original to compare.'
+    : 'Drag the corners or edges to crop. To judge the detail a size keeps, look closer: 1:1, pinch or double-tap.');
+  settleSize();
+}
+// The edited photo at full quality (or the chosen size) as a JPEG.
+// decoded: the full-size photo when it is already decoded (for the 1:1 view).
+async function renderEdit(decoded = null) {
+  const {crop, W, H} = ed, [bw, bh] = frameOf();
+  const scale = sizeScale();
+  const bitmap = decoded || await createImageBitmap(ed.source);
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(crop.w * scale));
+    canvas.height = Math.max(1, Math.round(crop.h * scale));
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.imageSmoothingQuality = 'high';
+    context.scale(scale, scale);
+    context.translate(bw / 2 - crop.x, bh / 2 - crop.y);
+    context.rotate(turnOf());
+    context.drawImage(bitmap, -W / 2, -H / 2, W, H);
+    return await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not encode the photo')), 'image/jpeg', .92));
+  } finally {
+    if (!decoded) bitmap.close();
+  }
+}
+// ---- Editing in another app (Snapseed, Google Photos…): the Android app offers the photo through
+// Android's Edit action and hands back what the editor saved, at /shared/<name>.
+const editJobs = new Map();
+globalThis.artseenEdited = (key, name, type, failure) => {
+  const job = editJobs.get(key);
+  editJobs.delete(key);
+  if (job) job({name, type, failure});
+  else if (name) globalThis.ArtseenNative?.deleteShared?.(name);
+};
+async function editElsewhere(blob) {
+  const native = globalThis.ArtseenNative;
+  const type = ['image/png','image/webp'].includes(blob.type) ? blob.type : 'image/jpeg';
+  if (!native.beginEditFile({'image/png':'.png','image/webp':'.webp'}[type] || '.jpg')) throw new Error('Could not prepare the photo');
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  for (let at = 0; at < bytes.length; at += 768 * 1024) {
+    if (!native.writeEditFile(toBase64(bytes.subarray(at, at + 768 * 1024)))) throw new Error('Could not prepare the photo');
+  }
+  const {name, type:edited, failure} = await new Promise(resolve => {
+    const key = id();
+    editJobs.set(key, resolve);
+    native.editPhoto(key, type);
+  });
+  if (failure || !name) return {failure:failure || 'unchanged'};
+  try {
+    const response = await fetch(`/shared/${encodeURIComponent(name)}`);
+    if (!response.ok) throw new Error(`${response.status}`);
+    return {blob:new Blob([await response.arrayBuffer()], {type:edited || 'image/jpeg'})};
+  } finally {
+    native.deleteShared?.(name);
+  }
+}
+const EDIT_FAILURES = {
+  shared:'When the other app has saved the edited copy, come back and tap Replace with… to choose it.',
+  unchanged:'No edited photo came back. If the app saved a copy among your photos, tap Replace with… and choose it.',
+  error:'The edited photo could not be read. If the app saved a copy among your photos, tap Replace with… and choose it.'
+};
+byId('edit-external').onclick = async () => {
+  if (!ed?.preview || ed.busy || !globalThis.ArtseenNative?.editPhoto) return;
+  const session = ed;
+  setEditBusy(true, 'Preparing the photo…');
+  let note = '';
+  try {
+    // Crop and turns made here go along, so the other app starts from them.
+    const blob = editChanged() ? await renderEdit() : ed.source;
+    if (session !== ed) return;
+    setEditBusy(true, 'Waiting for the other app…');
+    const result = await editElsewhere(blob);
+    if (session !== ed) return;
+    if (result.blob) {
+      await loadEditSource(result.blob);
+      note = 'Edited in the other app. Tap Done to use it, or crop it further.';
+    } else {
+      note = EDIT_FAILURES[result.failure] || EDIT_FAILURES.unchanged;
+    }
+  } catch (failure) {
+    console.error(failure);
+    note = 'Could not hand the photo to another app.';
+  } finally {
+    if (session === ed) {
+      setEditBusy(false);
+      ed.note = note;
+      describeEdit();
+      // A photo shared back while artseen waited for the other app wins over the note.
+      const shared = ed.shared;
+      ed.shared = null;
+      if (shared) replaceFromShare(shared);
+    }
+  }
+};
+async function replaceFromShare(file) {
+  if (!ed) return;
+  // Still waiting for the other app: taken when it has returned.
+  if (ed.busy) {
+    ed.shared = file;
+    return;
+  }
+  const session = ed;
+  try {
+    await loadEditSource(new Blob([await file.arrayBuffer()], {type:file.type || 'image/jpeg'}));
+    if (session === ed) ed.note = 'Replaced with the photo shared from the other app. Tap Done to use it, or crop it further.';
+  } catch (failure) {
+    console.error(failure);
+    if (session === ed) ed.note = 'Could not open the shared photo. Try JPEG, PNG or WebP.';
+  }
+  if (session === ed) describeEdit();
+}
+// Replace with…: a version saved elsewhere (another editor's copy in the gallery, say) takes this photo's place.
+byId('edit-replace').onclick = () => {
+  if (ed && !ed.busy) byId('replace-file').click();
+};
+byId('replace-file').onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file || !ed || ed.busy) return;
+  const session = ed;
+  try {
+    await loadEditSource(new Blob([await file.arrayBuffer()], {type:file.type || 'image/jpeg'}));
+    if (session === ed) ed.note = 'Replaced with the photo you chose. Tap Done to use it.';
+  } catch (failure) {
+    console.error(failure);
+    if (session === ed) ed.note = 'Could not open that photo. Try JPEG, PNG or WebP.';
+  }
+  if (session === ed) describeEdit();
+};
+// ---- Orientation: quarter turns and straightening work on the whole photo.
+editDialog.querySelectorAll('[data-turn]').forEach(button => {
+  button.onclick = () => {
+    if (!ed?.preview || ed.busy) return;
+    setView('fit');
+    rotateEdit(Number(button.dataset.turn));
+    ed.pan = null;
+  };
+});
+byId('edit-angle').oninput = event => {
+  if (!ed?.preview || ed.busy) return;
+  setView('fit');
+  ed.angle = Number(event.target.value);
+  ed.crop = fitCrop(ed.userCrop);
+  ed.pan = null;
+  drawEditor();
+  placeCrop();
+  describeEdit();
+};
+byId('edit-reset').onclick = () => {
+  if (!ed?.preview || ed.busy) return;
+  setView('fit');
+  if (ed.source !== ed.original) loadEditSource(ed.original).catch(console.error);
+  else resetGeometry();
+};
+// ---- 1:1: a piece of the photo at the chosen size, one photo pixel per screen point (on a phone
+// about three of its tiny device pixels; finer than that the eye cannot see what is lost). The
+// piece is rendered at the chosen size and enlarged back, so the detail that would be lost shows
+// while the Size slider moves; when it stops, JPEG compression is added and the file size estimated.
+function ensureFull() {
+  if (ed.full) return Promise.resolve(ed.full);
+  if (!ed.fullLoading) {
+    const session = ed, source = ed.source;
+    const loading = createImageBitmap(source).then(bitmap => {
+      if (session !== ed || ed.source !== source) {
+        bitmap.close();
+        throw new Error('stale');
+      }
+      ed.full = bitmap;
+      return bitmap;
+    }).finally(() => {
+      if (session.fullLoading === loading) session.fullLoading = null;
+    });
+    ed.fullLoading = loading;
+  }
+  return ed.fullLoading;
+}
+// The close-up view: ed.zoom is screen points per photo pixel (1 is 1:1), ed.pan the photo point
+// (in full-size pixels of the crop) at the middle of the screen.
+const MAX_EDIT_ZOOM = 8;
+const stageMiddle = () => ({x:editStage.clientWidth / 2, y:editStage.clientHeight / 2});
+// The zoom at which the whole crop fits the screen; zooming out past it goes back to the whole photo.
+const fitZoom = () => Math.min(editStage.clientWidth / ed.crop.w, editStage.clientHeight / ed.crop.h);
+const photoAt = point => ({x:ed.pan.x + (point.x - editStage.clientWidth / 2) / ed.zoom, y:ed.pan.y + (point.y - editStage.clientHeight / 2) / ed.zoom});
+function enterDetail(zoom, pan) {
+  Object.assign(ed, {view:'detail', wantView:'detail', zoom, pan});
+  showView();
+  layoutDetail();
+  describeEdit();
+  // Until the full-size photo is decoded, the small copy stands in.
+  if (!ed.full) {
+    const session = ed;
+    ensureFull().then(() => {
+      if (session === ed && ed.view === 'detail') {
+        drawDetail(false);
+        settleSize();
+      }
+    }, failure => {
+      if (session === ed && failure.message !== 'stale') {
+        console.error(failure);
+        ed.note = 'The full-size photo does not fit in memory, so the close-up shows a smaller copy.';
+        describeEdit();
+      }
+    });
+  }
+}
+// From the whole photo into the close-up at the same scale and place, for a pinch or the wheel.
+function detailFromFit() {
+  enterDetail(ed.k, {x:(editStage.clientWidth / 2 - ed.left) / ed.k - ed.crop.x, y:(editStage.clientHeight / 2 - ed.top) / ed.k - ed.crop.y});
+}
+// Zooms so the photo point under point (stage coordinates) stays there.
+function zoomEditAt(zoom, point, settle = true) {
+  const spot = photoAt(point);
+  ed.zoom = Math.min(MAX_EDIT_ZOOM, zoom);
+  ed.pan = {x:spot.x - (point.x - editStage.clientWidth / 2) / ed.zoom, y:spot.y - (point.y - editStage.clientHeight / 2) / ed.zoom};
+  clampPan();
+  drawDetail(false);
+  showView();
+  if (settle) settleSize();
+}
+async function setView(view) {
+  if (!ed?.preview) return;
+  ed.wantView = view;
+  if (view === 'fit') {
+    if (ed.view === 'fit') return;
+    clearTimeout(settleTimer);
+    detailToken++;
+    ed.view = 'fit';
+    showView();
+    layoutEditor();
+    return;
+  }
+  if (ed.view === 'detail') {
+    if (Math.abs(ed.zoom - 1) > .001) zoomEditAt(1, stageMiddle());
+    return;
+  }
+  const session = ed;
+  if (!ed.full) {
+    showWait('Preparing the 1:1 view…');
+    try {
+      await ensureFull();
+    } catch (failure) {
+      if (session === ed && failure.message !== 'stale') {
+        console.error(failure);
+        ed.note = 'The full-size photo does not fit in memory, so there is no 1:1 view. The Size slider still works.';
+        describeEdit();
+      }
+      return;
+    } finally {
+      if (session === ed && !ed.busy) showWait('');
+    }
+  }
+  if (session !== ed || ed.wantView !== 'detail' || ed.view === 'detail') return;
+  enterDetail(1, ed.pan || {x:ed.crop.w / 2, y:ed.crop.h / 2});
+}
+// ---- Crop to view: in the close-up, the part of the crop on screen becomes the crop. The picture
+// stays where it is; Undo crop puts the crop back until the view moves.
+function visibleCrop() {
+  const viewW = editStage.clientWidth / ed.zoom, viewH = editStage.clientHeight / ed.zoom, {crop, pan} = ed;
+  const left = Math.max(0, Math.round(pan.x - viewW / 2)), top = Math.max(0, Math.round(pan.y - viewH / 2));
+  const right = Math.min(crop.w, Math.round(pan.x + viewW / 2)), bottom = Math.min(crop.h, Math.round(pan.y + viewH / 2));
+  return {x:crop.x + left, y:crop.y + top, w:right - left, h:bottom - top};
+}
+function updateCropButton() {
+  const button = byId('edit-crop-view');
+  const view = ed?.view === 'detail' && ed.pan ? visibleCrop() : null;
+  const undo = ed?.cropUndo && view && ed.zoom === ed.cropUndo.atZoom && ed.pan.x === ed.cropUndo.atPan.x && ed.pan.y === ed.cropUndo.atPan.y;
+  if (ed && !undo) ed.cropUndo = null;
+  // Shown when the screen holds less than the whole crop (and not a sliver).
+  button.hidden = !view || !undo && (view.w >= ed.crop.w - 1 && view.h >= ed.crop.h - 1 || view.w < 16 || view.h < 16);
+  button.lastElementChild.textContent = undo ? 'Undo crop' : 'Crop to view';
+}
+byId('edit-crop-view').onclick = () => {
+  if (ed?.view !== 'detail' || ed.busy) return;
+  if (ed.cropUndo) {
+    const {crop, userCrop, pan} = ed.cropUndo;
+    Object.assign(ed, {crop, userCrop, pan:{...pan}, cropUndo:null});
+  } else {
+    const before = {crop:{...ed.crop}, userCrop:{...ed.userCrop}, pan:{...ed.pan}};
+    const crop = visibleCrop();
+    // The same photo point stays at the middle of the screen.
+    const pan = {x:ed.pan.x - (crop.x - ed.crop.x), y:ed.pan.y - (crop.y - ed.crop.y)};
+    Object.assign(ed, {crop, userCrop:{...crop}, pan});
+    clampPan();
+    ed.cropUndo = {...before, atZoom:ed.zoom, atPan:{...ed.pan}};
+  }
+  clampPan();
+  if (ed.cropUndo) ed.cropUndo.atPan = {...ed.pan};
+  drawDetail(false);
+  describeEdit();
+  updateCropButton();
+};
+function showView() {
+  const detail = ed?.view === 'detail';
+  editCanvas.hidden = detail;
+  cropBox.hidden = detail || !ed?.preview;
+  detailCanvas.hidden = !detail;
+  byId('edit-compare').hidden = !detail;
+  updateCropButton();
+  const oneToOne = detail && Math.abs(ed.zoom - 1) < .01;
+  editDialog.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed', button.dataset.view === 'fit' ? !detail : oneToOne));
+}
+editDialog.querySelectorAll('[data-view]').forEach(button => {
+  button.onclick = () => {
+    if (ed && !ed.busy) setView(button.dataset.view);
+  };
+});
+function layoutDetail() {
+  if (ed?.view !== 'detail') return;
+  const ratio = globalThis.devicePixelRatio || 1;
+  detailCanvas.width = Math.max(1, Math.round(editStage.clientWidth * ratio));
+  detailCanvas.height = Math.max(1, Math.round(editStage.clientHeight * ratio));
+  clampPan();
+  drawDetail(false);
+  settleSize();
+}
+// The screen stays on the crop; a crop smaller than the screen sits in the middle.
+function clampPan() {
+  const viewW = editStage.clientWidth / ed.zoom, viewH = editStage.clientHeight / ed.zoom, {crop, pan} = ed;
+  pan.x = viewW >= crop.w ? crop.w / 2 : Math.min(crop.w - viewW / 2, Math.max(viewW / 2, pan.x));
+  pan.y = viewH >= crop.h ? crop.h / 2 : Math.min(crop.h - viewH / 2, Math.max(viewH / 2, pan.y));
+}
+async function drawDetail(jpeg) {
+  if (ed?.view !== 'detail' || !ed.preview) return;
+  const token = ++detailToken;
+  const {crop, W, H, pan} = ed, [bw, bh] = frameOf(), zoom = ed.zoom * (globalThis.devicePixelRatio || 1);
+  const target = ed.compare ? 1 : sizeScale();
+  // Rendered no finer than the screen shows it: zoomed out, the screen limits the detail, not the
+  // chosen size, and the work stays the size of the screen.
+  const scale = Math.min(target, zoom);
+  const image = ed.full && scale > ed.preview.width / W ? ed.full : ed.preview;
+  const viewW = detailCanvas.width / zoom, viewH = detailCanvas.height / zoom;
+  const left = pan.x - viewW / 2, top = pan.y - viewH / 2;
+  // Starts on the edge of an 8-pixel JPEG block of the resized photo, as the real file would.
+  const ox = Math.floor(left * scale / 8) * 8 / scale, oy = Math.floor(top * scale / 8) * 8 / scale;
+  const lowW = Math.ceil((viewW + left - ox) * scale) + 1, lowH = Math.ceil((viewH + top - oy) * scale) + 1;
+  const low = ed.low ||= document.createElement('canvas');
+  low.width = lowW;
+  low.height = lowH;
+  const context = low.getContext('2d');
+  context.fillStyle = '#2a2926';
+  context.fillRect(0, 0, lowW, lowH);
+  context.save();
+  context.beginPath();
+  context.rect(-ox * scale, -oy * scale, crop.w * scale, crop.h * scale);
+  context.clip();
+  context.fillStyle = '#fff';
+  context.fill();
+  context.imageSmoothingQuality = 'high';
+  context.scale(scale, scale);
+  context.translate(bw / 2 - crop.x - ox, bh / 2 - crop.y - oy);
+  context.rotate(turnOf());
+  context.drawImage(image, -W / 2, -H / 2, W, H);
+  context.restore();
+  let source = low;
+  // JPEG compression shows only where the resized photo's pixels are larger than the screen's.
+  if (jpeg && !ed.compare && target < zoom && image === ed.full && editChanged()) {
+    const blob = await new Promise(resolve => low.toBlob(resolve, 'image/jpeg', .92));
+    const decoded = blob && await createImageBitmap(blob).catch(() => null);
+    if (token !== detailToken || ed?.view !== 'detail') {
+      decoded?.close();
+      return;
+    }
+    if (decoded) source = decoded;
+  }
+  const screen = detailCanvas.getContext('2d');
+  screen.setTransform(1, 0, 0, 1, 0, 0);
+  screen.fillStyle = '#2a2926';
+  screen.fillRect(0, 0, detailCanvas.width, detailCanvas.height);
+  screen.imageSmoothingEnabled = true;
+  screen.imageSmoothingQuality = 'high';
+  screen.drawImage(source, (ox - left) * zoom, (oy - top) * zoom, lowW * zoom / scale, lowH * zoom / scale);
+  if (source !== low) source.close();
+}
+// After a change settles: JPEG compression in the 1:1 view, and the file size at this size.
+function settleSize() {
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(async () => {
+    if (!ed?.preview) return;
+    const session = ed;
+    if (ed.view === 'detail') await drawDetail(true);
+    if (session !== ed || ed.busy || !editChanged()) return;
+    const key = estimateKey();
+    if (ed.estimates.has(key)) return;
+    try {
+      const full = await ensureFull();
+      if (session !== ed || key !== estimateKey()) return;
+      const blob = await renderEdit(full);
+      if (session !== ed) return;
+      ed.estimates.set(key, blob.size);
+    } catch (failure) {
+      if (failure.message !== 'stale') console.error(failure);
+      return;
+    }
+    updateSizeControl();
+  }, 250);
+}
+// Size changes only the size; the view stays as it is (whole photo, 1:1 or zoomed).
+byId('size-range').oninput = event => {
+  if (!ed?.preview || ed.busy) return;
+  ed.size = ed.stops[Number(event.target.value)] || 0;
+  describeEdit();
+  if (ed.view === 'detail') drawDetail(false);
+  else drawEditor();
+};
+// Hold to see the photo as it is now.
+const compareButton = byId('edit-compare');
+function setCompare(on) {
+  if (ed?.view !== 'detail' || ed.compare === on) return;
+  ed.compare = on;
+  compareButton.setAttribute('aria-pressed', on);
+  drawDetail(!on);
+}
+compareButton.addEventListener('pointerdown', event => {
+  compareButton.setPointerCapture(event.pointerId);
+  setCompare(true);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) compareButton.addEventListener(type, () => setCompare(false));
+compareButton.addEventListener('keydown', event => {if (event.key === ' ' || event.key === 'Enter') setCompare(true);});
+compareButton.addEventListener('keyup', () => setCompare(false));
+compareButton.addEventListener('contextmenu', event => event.preventDefault());
+byId('edit-done').onclick = async () => {
+  if (!ed?.preview || ed.busy) return;
+  const session = ed;
+  if (!editChanged()) {
+    ed.result = ed.source === ed.original ? null : ed.source;
+    editDialog.close();
+    return;
+  }
+  setEditBusy(true, 'Making the edited photo…');
+  try {
+    const blob = await renderEdit(ed.full);
+    if (session !== ed) return;
+    ed.result = blob;
+    editDialog.close();
+  } catch (failure) {
+    console.error(failure);
+    if (session !== ed) return;
+    setEditBusy(false);
+    describeEdit('Could not make the edited photo. Try a smaller size.');
+  }
+};
+editDialog.addEventListener('close', () => {
+  const session = ed;
+  ed = null;
+  cropDrag = null;
+  pinch = null;
+  lastTap = null;
+  stagePointers.clear();
+  clearTimeout(settleTimer);
+  detailToken++;
+  session?.full?.close();
+  showView();
+  cropBox.hidden = true;
+  cropBox.classList.remove('dragging');
+  session?.resolve(session.result);
+});
+new ResizeObserver(() => {if (ed?.preview && editDialog.open) relayout();}).observe(editStage);
+// ---- Touch and mouse on the photo. Whole photo: drag the crop frame. Close-up: drag to look
+// around. Both: pinch or the wheel to zoom, double-tap to switch between the whole photo and 1:1.
+const stagePointers = new Map();
+let pinch = null, lastTap = null;
+const stagePoint = (x, y) => {
+  const box = editStage.getBoundingClientRect();
+  return {x:x - box.left, y:y - box.top};
+};
+function startPinch() {
+  // A crop drag the first finger began is undone.
+  if (cropDrag && cropDrag.handle !== 'pan') {
+    ed.crop = cropDrag.start;
+    placeCrop();
+    cropBox.classList.remove('dragging');
+  }
+  cropDrag = null;
+  lastTap = null;
+  if (ed.view !== 'detail') detailFromFit();
+  const [a, b] = [...stagePointers.values()];
+  const middle = stagePoint((a.x + b.x) / 2, (a.y + b.y) / 2);
+  pinch = {distance:Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom:ed.zoom, spot:photoAt(middle)};
+}
+editStage.addEventListener('pointerdown', event => {
+  if (!ed?.preview || ed.busy || event.target.closest('button')) return;
+  editStage.setPointerCapture(event.pointerId);
+  stagePointers.set(event.pointerId, {x:event.clientX, y:event.clientY, downX:event.clientX, downY:event.clientY, time:Date.now()});
+  if (stagePointers.size === 2) {
+    startPinch();
+    return;
+  }
+  if (stagePointers.size > 2 || cropDrag) return;
+  if (ed.view === 'detail') {
+    cropDrag = {pointer:event.pointerId, handle:'pan', x:event.clientX, y:event.clientY, start:{...ed.pan}};
+    return;
+  }
+  const handle = event.target.closest('[data-handle]')?.dataset.handle || (event.target.closest('#crop-box') ? 'move' : '');
+  if (!handle) return;
+  event.preventDefault();
+  cropDrag = {pointer:event.pointerId, handle, x:event.clientX, y:event.clientY, start:{...ed.crop}};
+  cropBox.classList.add('dragging');
+});
+editStage.addEventListener('pointermove', event => {
+  const pointer = stagePointers.get(event.pointerId);
+  if (!pointer || !ed) return;
+  pointer.x = event.clientX;
+  pointer.y = event.clientY;
+  if (pinch) {
+    const [a, b] = [...stagePointers.values()];
+    if (!b) return;
+    const middle = stagePoint((a.x + b.x) / 2, (a.y + b.y) / 2);
+    // A little past the whole crop, so the pinch can carry on back to the whole photo.
+    ed.zoom = Math.min(MAX_EDIT_ZOOM, Math.max(fitZoom() * .6, pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.distance));
+    ed.pan = {x:pinch.spot.x - (middle.x - editStage.clientWidth / 2) / ed.zoom, y:pinch.spot.y - (middle.y - editStage.clientHeight / 2) / ed.zoom};
+    clampPan();
+    drawDetail(false);
+    showView();
+    return;
+  }
+  if (!cropDrag || event.pointerId !== cropDrag.pointer) return;
+  if (cropDrag.handle === 'pan') {
+    ed.pan = {x:cropDrag.start.x - (event.clientX - cropDrag.x) / ed.zoom, y:cropDrag.start.y - (event.clientY - cropDrag.y) / ed.zoom};
+    clampPan();
+    drawDetail(false);
+    updateCropButton();
+    return;
+  }
+  ed.crop = draggedCrop(cropDrag, (event.clientX - cropDrag.x) / ed.k, (event.clientY - cropDrag.y) / ed.k);
+  placeCrop();
+});
+function doubleTap(point) {
+  if (ed.view === 'detail' && ed.zoom >= .999) {
+    setView('fit');
+    return;
+  }
+  if (ed.view !== 'detail') detailFromFit();
+  zoomEditAt(1, point);
+}
+function endStagePointer(event) {
+  const pointer = stagePointers.get(event.pointerId);
+  if (!pointer) return;
+  stagePointers.delete(event.pointerId);
+  if (!ed) return;
+  if (pinch) {
+    if (stagePointers.size >= 2) return;
+    pinch = null;
+    // Pinched in past the whole crop: back to the whole photo, with the crop frame.
+    if (ed.zoom < fitZoom() * .98) {
+      setView('fit');
+      return;
+    }
+    settleSize();
+    // The finger still down carries on looking around.
+    const [rest] = [...stagePointers.entries()];
+    if (rest) cropDrag = {pointer:rest[0], handle:'pan', x:rest[1].x, y:rest[1].y, start:{...ed.pan}};
+    return;
+  }
+  const tap = event.type === 'pointerup' && Date.now() - pointer.time < 300
+    && Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) < 10;
+  endCropDrag(event);
+  if (!tap) return;
+  const point = stagePoint(event.clientX, event.clientY);
+  if (lastTap && Date.now() - lastTap.time < 350 && Math.hypot(point.x - lastTap.x, point.y - lastTap.y) < 40) {
+    lastTap = null;
+    doubleTap(point);
+  } else {
+    lastTap = {...point, time:Date.now()};
+  }
+}
+function endCropDrag(event) {
+  if (!cropDrag || event.pointerId !== cropDrag.pointer) return;
+  const panning = cropDrag.handle === 'pan';
+  const moved = cropDrag.handle !== 'pan' && ['x','y','w','h'].some(side => Math.abs(ed.crop[side] - cropDrag.start[side]) > .5);
+  cropDrag = null;
+  cropBox.classList.remove('dragging');
+  if (!ed) return;
+  if (panning) {
+    settleSize();
+    return;
+  }
+  if (!moved) return;
+  ed.userCrop = {...ed.crop};
+  ed.pan = null;
+  describeEdit();
+}
+editStage.addEventListener('pointerup', endStagePointer);
+editStage.addEventListener('pointercancel', endStagePointer);
+// The wheel zooms around the pointer; out past the whole crop, back to the whole photo.
+editStage.addEventListener('wheel', event => {
+  if (!ed?.preview || ed.busy) return;
+  event.preventDefault();
+  const point = stagePoint(event.clientX, event.clientY);
+  if (ed.view !== 'detail') {
+    if (event.deltaY >= 0) return;
+    detailFromFit();
+  }
+  const zoom = ed.zoom * Math.exp(-event.deltaY / 300);
+  if (event.deltaY > 0 && zoom < fitZoom() * .98) setView('fit');
+  else zoomEditAt(zoom, point);
+}, {passive:false});
+// A photo in the artwork form: the edit replaces it when the artwork is saved.
+async function editDraftPhoto(photo) {
+  const draft = artDraft;
+  const blob = await editPhoto(photo);
+  if (!blob || draft !== artDraft || !artDialog.open || !draft.photos.includes(photo)) return;
+  const saved = photos.get(photo.id);
+  if (saved?.blob !== photo.blob) releasePhoto(photo.blob);
+  if (photo.thumb && saved?.thumb !== photo.thumb) releasePhoto(photo.thumb);
+  photo.blob = blob;
+  photo.thumb = await makeThumb(blob).catch(() => undefined) || undefined;
+  if (draft !== artDraft) return;
+  renderPhotos();
+  status('Photo edited. Save the artwork to keep the change.');
+}
 byId('view-body').onclick = event => {
   if (event.target.closest('#view-cover') && Date.now() - coverTouchedAt > 700) {
     showPhoto(viewList, viewIndex, viewing.title || 'Untitled artwork');
@@ -3448,6 +4560,7 @@ byId('view-body').onclick = event => {
   if (button.dataset.search) searchWeb(viewList[viewIndex], button);
   if (button.dataset.share) sendPhoto(viewList[viewIndex], button);
   if (button.dataset.changeVisit) changeVisit(viewing);
+  if (button.dataset.like) likeViewed();
   if (button.dataset.map) {
     mapFocus = placeOf(viewing)?.spot;
     viewDialog.close();
@@ -4127,7 +5240,7 @@ progressDialog.addEventListener('cancel', event => {
 const photoFile = photo => `photos/${photo.id}${{'image/png':'.png','image/webp':'.webp'}[photo.blob.type] || '.jpg'}`;
 const exportMenu = byId('export-menu');
 const formatBytes = bytes => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} kB`
-  : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+  : bytes < 1e7 ? `${(bytes / 1e6).toFixed(1)} MB` : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
 // Photos make up nearly all of a backup.
 const backupSize = () => [...photos.values(), ...noteImages.values()].reduce((sum, photo) => sum + (photo.blob?.size || 0), 0) + 200 * 1024;
 const noteImageFile = image => `notes/${image.id}${{'image/png':'.png','image/webp':'.webp','image/gif':'.gif','image/avif':'.avif'}[image.blob.type] || '.jpg'}`;
@@ -4417,9 +5530,13 @@ for (const name of ['camera-files','import-files']) byId(name).onchange = event 
 byId('photos').onclick = event => {
   const button = event.target.closest('button');
   if (!button || reading || writing) return;
-  const {preview, kind, cover, remove} = button.dataset;
-  const index = Number(preview ?? kind ?? cover ?? remove);
+  const {preview, kind, cover, remove, edit} = button.dataset;
+  const index = Number(preview ?? kind ?? cover ?? remove ?? edit);
   const photo = artDraft.photos[index];
+  if (edit !== undefined) {
+    editDraftPhoto(photo);
+    return;
+  }
   if (preview !== undefined) {
     showPhoto(artDraft.photos, index, 'Artwork');
     return;
@@ -4435,7 +5552,7 @@ byId('photos').onclick = event => {
     photo.kind = photo.kind === 'label' ? 'art' : 'label';
   } else {
     artDraft.photos.splice(index,1);
-    if (!photos.has(photo.id)) releasePhoto(photo.blob);
+    if (photos.get(photo.id)?.blob !== photo.blob) releasePhoto(photo.blob);
   }
   renderPhotos();
   updatePlace();
@@ -4508,12 +5625,17 @@ field(artForm,'session').onchange = () => {
   renderPhotos();
 };
 for (const type of ['input','change']) field(artForm,'placeName').addEventListener(type, renderNewVisit);
-for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,noteDialog,byId('photo-dialog'),byId('map-dialog')]) {
+for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,noteDialog,byId('photo-dialog'),byId('map-dialog'),editDialog]) {
   dialog.querySelector('.close').onclick = () => dialog.close();
   dialog.addEventListener('cancel',event => {if (reading || writing) event.preventDefault();});
 }
 artDialog.addEventListener('close', () => {
-  artDraft.photos.filter(photo => !photos.has(photo.id)).forEach(photo => releasePhoto(photo.blob));
+  // New photos, and edited copies that were not saved.
+  artDraft.photos.forEach(photo => {
+    const saved = photos.get(photo.id);
+    if (saved?.blob !== photo.blob) releasePhoto(photo.blob);
+    if (photo.thumb && saved?.thumb !== photo.thumb) releasePhoto(photo.thumb);
+  });
   // Editing from the view goes back to the (updated) view; a deleted artwork has none.
   const work = works.find(item => item.id === returnTo);
   returnTo = '';
@@ -4649,6 +5771,12 @@ byId('main').onclick = event => {
   const pin = event.target.closest('.group-map');
   if (pin) {
     showVisitOnMap(pin.dataset.visitMap);
+    return;
+  }
+  // The heart in a card's details line likes the artwork instead of opening it (while selecting, it selects).
+  const heart = event.target.closest('[data-like-work]');
+  if (heart && !selecting && !pressedLong) {
+    likeCard(heart.dataset.likeWork);
     return;
   }
   const button = event.target.closest('button');

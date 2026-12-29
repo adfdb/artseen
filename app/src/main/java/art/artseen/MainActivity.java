@@ -69,11 +69,14 @@ public final class MainActivity extends Activity {
     private static final int TAKE_PHOTO = 101;
     private static final int SAVE_EXPORT = 102;
     private static final int PICK_BACKUP = 103;
+    private static final int EDIT_PHOTO = 104;
     private static final int ASK_LOCATION = 200;
     private static final int ASK_MEDIA_LOCATION = 201;
     private static final long CAPTURE_RETENTION_MS = 24 * 60 * 60 * 1000L;
     // Images linked in a note are downloaded when it is saved; larger files are refused.
     private static final int MAX_DOWNLOAD_BYTES = 15 * 1024 * 1024;
+    // A photo edited in another app, read back into the archive.
+    private static final int MAX_EDITED_BYTES = 80 * 1024 * 1024;
     private static final int URI_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION
             | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
 
@@ -95,6 +98,12 @@ public final class MainActivity extends Activity {
     private File exportFile;
     private File cameraFile;
     private Uri cameraUri;
+    // A photo handed to another app for editing (Edit in another app…), and what it was before.
+    private File editFile;
+    private OutputStream editStream;
+    private Uri editUri;
+    private String editKey;
+    private byte[] editDigest;
     private TextRecognizer recognizer;
     private ClipboardManager clipboard;
     private String geoOrigin;
@@ -278,10 +287,14 @@ public final class MainActivity extends Activity {
         return new File(getCacheDir(), "share");
     }
 
+    private File editDirectory() {
+        return new File(getCacheDir(), "edit");
+    }
+
     // Camera captures and photos shared for a web search are only needed briefly.
     private void removeOldCaptures() {
         long cutoff = System.currentTimeMillis() - CAPTURE_RETENTION_MS;
-        for (File directory : new File[]{captureDirectory(), shareDirectory(), sharedDirectory()}) {
+        for (File directory : new File[]{captureDirectory(), shareDirectory(), sharedDirectory(), editDirectory()}) {
             File[] expired = directory.listFiles(file -> file.lastModified() < cutoff);
             if (expired == null) continue;
             for (File file : expired) file.delete();
@@ -434,6 +447,18 @@ public final class MainActivity extends Activity {
             finishSelection(captured ? new Uri[]{result} : null);
         } else if (requestCode == PICK_IMAGES) {
             finishSelection(resultCode == RESULT_OK ? selectedImages(data) : null);
+        } else if (requestCode == EDIT_PHOTO) {
+            String key = editKey;
+            File file = editFile;
+            Uri sent = editUri;
+            byte[] before = editDigest;
+            editKey = null;
+            editFile = null;
+            editUri = null;
+            editDigest = null;
+            // Editors rarely say RESULT_OK; what counts is whether they returned or wrote a photo.
+            Uri returned = data != null ? data.getData() : null;
+            new Thread(() -> readEdited(key, file, sent, returned, before), "artseen-edit").start();
         } else if (requestCode == PICK_BACKUP) {
             Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
             finishSelection(uri != null ? new Uri[]{uri} : null);
@@ -549,22 +574,163 @@ public final class MainActivity extends Activity {
                     if (bytes.size() > MAX_DOWNLOAD_BYTES) throw new IOException("Image too large");
                 }
             }
-            byte[] data = bytes.toByteArray();
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
-            if (bounds.outWidth <= 0 || bounds.outMimeType == null) throw new IOException("Not an image");
-            String type = bounds.outMimeType;
-            String extension = type.endsWith("png") ? ".png" : type.endsWith("webp") ? ".webp"
-                    : type.endsWith("gif") ? ".gif" : type.endsWith("avif") ? ".avif" : ".jpg";
-            String name = "note-" + UUID.randomUUID() + extension;
-            try (OutputStream out = new FileOutputStream(new File(sharedDirectory(), name))) {
-                out.write(data);
-            }
-            return new String[]{name, type};
+            return storeImage("note-", bytes.toByteArray());
         } finally {
             connection.disconnect();
         }
+    }
+
+    /**
+     * Saves image data into sharedDirectory() for the page, as prefix + a random name. Only data
+     * Android can decode as an image; formats the WebView cannot show (HEIC, say) become JPEG.
+     * Returns {name, MIME type}.
+     */
+    private String[] storeImage(String prefix, byte[] data) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+        if (bounds.outWidth <= 0 || bounds.outMimeType == null) throw new IOException("Not an image");
+        String type = bounds.outMimeType;
+        if (!java.util.Set.of("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif").contains(type)) {
+            Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+            if (bitmap == null) throw new IOException("Cannot decode " + type);
+            ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, jpeg);
+            bitmap.recycle();
+            data = jpeg.toByteArray();
+            type = "image/jpeg";
+        }
+        String extension = type.endsWith("png") ? ".png" : type.endsWith("webp") ? ".webp"
+                : type.endsWith("gif") ? ".gif" : type.endsWith("avif") ? ".avif" : ".jpg";
+        String name = prefix + UUID.randomUUID() + extension;
+        try (OutputStream out = new FileOutputStream(new File(sharedDirectory(), name))) {
+            out.write(data);
+        }
+        return new String[]{name, type};
+    }
+
+    private static byte[] readAll(InputStream in, int limit) throws IOException {
+        if (in == null) throw new IOException("No data");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[64 * 1024];
+        for (int read; (read = in.read(buffer)) > 0; ) {
+            bytes.write(buffer, 0, read);
+            if (bytes.size() > limit) throw new IOException("Image too large");
+        }
+        return bytes.toByteArray();
+    }
+
+    private static byte[] digest(File file) throws IOException {
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[64 * 1024];
+            for (int read; (read = in.read(buffer)) > 0; ) sha.update(buffer, 0, read);
+            return sha.digest();
+        } catch (java.security.NoSuchAlgorithmException failure) {
+            throw new IOException(failure);
+        }
+    }
+
+    private synchronized void closeEditFile(boolean discard) {
+        try {
+            if (editStream != null) editStream.close();
+        } catch (IOException failure) {
+            Log.w("artseen", "Could not close the photo for editing", failure);
+        }
+        editStream = null;
+        if (discard && editFile != null && !editFile.delete()) Log.w("artseen", "Could not delete " + editFile);
+        if (discard) editFile = null;
+    }
+
+    /**
+     * Opens the photo written by beginEditFile/writeEditFile in an editor (Snapseed, Google Photos…)
+     * through Android's Edit action, with permission to write over it. Without an app that takes
+     * Edit, it goes through the share sheet instead, and the page explains how to bring the
+     * edited copy back. Runs on the UI thread.
+     */
+    @SuppressWarnings("deprecation")
+    private void launchEditor(String key, String type, byte[] before) {
+        File file = editFile;
+        if (file == null || !file.isFile() || before == null) {
+            deliverEdit(key, null, null, "error");
+            return;
+        }
+        Uri uri;
+        try {
+            uri = FileProvider.getUriForFile(this, getPackageName() + ".capture", file);
+        } catch (IllegalArgumentException failure) {
+            deliverEdit(key, null, null, "error");
+            return;
+        }
+        Intent edit = new Intent(Intent.ACTION_EDIT)
+                .setDataAndType(uri, type)
+                .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                .addFlags(URI_FLAGS);
+        edit.setClipData(ClipData.newRawUri("artseen photo", uri));
+        if (!getPackageManager().queryIntentActivities(edit, 0).isEmpty()) {
+            editKey = key;
+            editUri = uri;
+            editDigest = before;
+            try {
+                startActivityForResult(edit, EDIT_PHOTO);
+                return;
+            } catch (ActivityNotFoundException | SecurityException failure) {
+                Log.w("artseen", "Could not open a photo editor", failure);
+                editKey = null;
+                editUri = null;
+                editDigest = null;
+            }
+        }
+        // The file stays in the cache for the app to read; the daily clean-up removes it.
+        editFile = null;
+        ArrayList<Uri> uris = new ArrayList<>();
+        uris.add(uri);
+        startShare(uris, type, "Edit with", null);
+        deliverEdit(key, null, null, "shared");
+    }
+
+    /** After the editor: the photo it returned, or the file it wrote over. Background thread. */
+    private void readEdited(String key, File file, Uri sent, Uri returned, byte[] before) {
+        if (sent != null) revokeUriPermission(sent, URI_FLAGS);
+        try {
+            if (key == null) return; // The activity was recreated meanwhile; the page has moved on.
+            byte[] data = null;
+            if (returned != null && !returned.equals(sent) && "content".equals(returned.getScheme())) {
+                try (InputStream in = getContentResolver().openInputStream(returned)) {
+                    data = readAll(in, MAX_EDITED_BYTES);
+                } catch (IOException | SecurityException failure) {
+                    Log.w("artseen", "Could not read the edited photo", failure);
+                }
+            }
+            if (data == null && file != null && file.isFile() && file.length() > 0
+                    && !java.util.Arrays.equals(digest(file), before)) {
+                try (InputStream in = new java.io.FileInputStream(file)) {
+                    data = readAll(in, MAX_EDITED_BYTES);
+                }
+            }
+            if (data == null) {
+                deliverEdit(key, null, null, "unchanged");
+                return;
+            }
+            String[] saved = storeImage("edit-", data);
+            deliverEdit(key, saved[0], saved[1], null);
+        } catch (IOException | RuntimeException failure) {
+            Log.w("artseen", "Could not take back the edited photo", failure);
+            deliverEdit(key, null, null, "error");
+        } finally {
+            if (file != null && !file.delete()) Log.w("artseen", "Could not delete " + file);
+        }
+    }
+
+    private void deliverEdit(String key, String name, String type, String failure) {
+        if (key == null) return;
+        runOnUiThread(() -> {
+            if (web == null) return;
+            web.evaluateJavascript("artseenEdited(" + JSONObject.quote(key) + ","
+                    + (name == null ? "null" : JSONObject.quote(name)) + ","
+                    + (type == null ? "null" : JSONObject.quote(type)) + ","
+                    + (failure == null ? "null" : JSONObject.quote(failure)) + ")", null);
+        });
     }
 
     private void deliverText(String key, String text, String failure) {
@@ -774,10 +940,61 @@ public final class MainActivity extends Activity {
             }, "artseen-download").start();
         }
 
-        // A downloaded image the page has stored; the daily clean-up would remove it too.
+        // Edit in another app: the page writes the photo in pieces, then calls editPhoto.
+        @JavascriptInterface
+        public boolean beginEditFile(String extension) {
+            synchronized (MainActivity.this) {
+                closeEditFile(true);
+                File directory = editDirectory();
+                if (!directory.isDirectory() && !directory.mkdirs()) return false;
+                String suffix = ".png".equals(extension) || ".webp".equals(extension) ? extension : ".jpg";
+                try {
+                    editFile = File.createTempFile("photo-", suffix, directory);
+                    editStream = new FileOutputStream(editFile);
+                    return true;
+                } catch (IOException failure) {
+                    Log.w("artseen", "Could not prepare the photo for editing", failure);
+                    closeEditFile(true);
+                    return false;
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public boolean writeEditFile(String base64) {
+            synchronized (MainActivity.this) {
+                if (editStream == null) return false;
+                try {
+                    editStream.write(Base64.decode(base64, Base64.DEFAULT));
+                    return true;
+                } catch (IOException | IllegalArgumentException failure) {
+                    Log.w("artseen", "Could not write the photo for editing", failure);
+                    return false;
+                }
+            }
+        }
+
+        /** The answer comes back as artseenEdited(key, name, type, failure). */
+        @JavascriptInterface
+        public void editPhoto(String key, String type) {
+            byte[] before = null;
+            synchronized (MainActivity.this) {
+                closeEditFile(false);
+                try {
+                    if (editFile != null) before = digest(editFile);
+                } catch (IOException failure) {
+                    Log.w("artseen", "Could not read the photo for editing", failure);
+                }
+            }
+            String mime = "image/png".equals(type) || "image/webp".equals(type) ? type : "image/jpeg";
+            byte[] original = before;
+            runOnUiThread(() -> launchEditor(key, mime, original));
+        }
+
+        // A downloaded or edited image the page has stored; the daily clean-up would remove it too.
         @JavascriptInterface
         public void deleteShared(String name) {
-            if (name != null && name.matches("note-[0-9a-f-]+\\.(jpg|png|webp|gif|avif)")) {
+            if (name != null && name.matches("(note|edit)-[0-9a-f-]+\\.(jpg|png|webp|gif|avif)")) {
                 new File(sharedDirectory(), name).delete();
             }
         }
@@ -857,6 +1074,8 @@ public final class MainActivity extends Activity {
         if (recognizer != null) recognizer.close();
         recognizer = null;
         closeExport(true);
+        // An editor still open on the photo may yet save over it; the daily clean-up removes it.
+        closeEditFile(editKey == null);
         content.removeView(web);
         web.destroy();
         web = null;

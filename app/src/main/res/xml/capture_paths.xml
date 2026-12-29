@@ -3,4 +3,6 @@
     <cache-path name="camera" path="camera/"/>
     <!-- Copies of photos handed to Google Lens or another app for a web search. -->
     <cache-path name="share" path="share/"/>
+    <!-- A photo handed to an editor app, which may write the edited version back over it. -->
+    <cache-path name="edit" path="edit/"/>
 </paths>
