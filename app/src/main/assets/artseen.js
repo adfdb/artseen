@@ -931,13 +931,19 @@ suggestAsYouType(field(byId('name-form'),'name'), byId('name-chips'), () => name
 // Collection names are yours to write; only artist names get the Aa button there.
 addCaseFix(field(byId('name-form'),'name'), fixArtist, () => nameCaseFix);
 // Collections, through the same chooser as visits. Resolves with an id, 'new', 'remove' or null.
-function pickCollection(title) {
-  const current = groups.find(group => group.id === scope && group.type === 'collection');
+// For the selection: every collection but the one shown, which gets a Remove button instead.
+// For one artwork (the bookmark in its view): every collection, marked where it is in already.
+function pickCollection(title, work = null) {
+  const current = work ? null : groups.find(group => group.id === scope && group.type === 'collection');
   const choices = groups.filter(group => group.type === 'collection' && group !== current)
     .sort((a, b) => a.name.localeCompare(b.name));
   byId('picker-heading').textContent = title;
-  byId('picker-options').innerHTML = choices.map(group => `<button type="button" data-pick-visit="${escapeHtml(group.id)}">
-      <strong>${escapeHtml(group.name)}</strong><span class="subtle">${count(works.filter(work => work.collections.includes(group.id)).length,'artwork')}</span></button>`).join('')
+  byId('picker-options').innerHTML = choices.map(group => {
+    const member = !!work?.collections.includes(group.id);
+    return `<button type="button" data-pick-visit="${escapeHtml(group.id)}"${work ? ` aria-pressed="${member}"` : ''}>
+      <strong>${escapeHtml(group.name)}</strong><span class="subtle">${member ? 'In this collection · tap to remove'
+        : count(works.filter(item => item.collections.includes(group.id)).length,'artwork')}</span></button>`;
+  }).join('')
     + `<button type="button" data-pick-visit="new" class="${choices.length ? '' : 'primary'}">${icon('plus')}<span>New collection</span></button>`
     + (current ? `<button type="button" data-pick-visit="remove">Remove from “${escapeHtml(current.name)}”</button>` : '');
   visitPicker.showModal();
@@ -969,17 +975,27 @@ async function bulkVisit() {
     status(visit ? `Moved ${count(keys.length,'artwork')} to ${visitLabel(visit)}` : `${count(keys.length,'artwork')} no longer in a visit`);
   });
 }
+// "New collection" in the chooser: asks for a name; a collection of that name already there is used instead.
+async function newCollection() {
+  const answer = await askName({title:'New collection',label:'Name',ok:'Create and add',
+    names:() => groups.filter(group => group.type === 'collection').map(group => group.name)});
+  if (!answer) return null;
+  return groups.find(group => group.type === 'collection' && textKey(group.name) === textKey(answer.name))
+    || {id:id(),type:'collection',name:answer.name};
+}
+async function storeCollection(collection) {
+  if (groups.includes(collection)) return;
+  await commit(['groups'], tx => tx.objectStore('groups').put(collection));
+  groups.push(collection);
+}
 async function bulkCollection() {
   const list = markedWorks();
   let choice = await pickCollection(`Add ${count(list.length,'artwork')} to which collection?`);
   if (!choice) return;
   let made = null;
   if (choice === 'new') {
-    const answer = await askName({title:'New collection',label:'Name',ok:'Create and add',
-      names:() => groups.filter(group => group.type === 'collection').map(group => group.name)});
-    if (!answer) return;
-    made = groups.find(group => group.type === 'collection' && textKey(group.name) === textKey(answer.name))
-      || {id:id(),type:'collection',name:answer.name};
+    made = await newCollection();
+    if (!made) return;
     choice = made.id;
   }
   const remove = choice === 'remove' ? scope : '';
@@ -987,10 +1003,7 @@ async function bulkCollection() {
   const changed = list.map(work => ({...work,collections:remove ? work.collections.filter(key => key !== remove)
     : [...new Set([...work.collections, choice])]}));
   act(async () => {
-    if (made && !groups.includes(made)) {
-      await commit(['groups'], tx => tx.objectStore('groups').put(made));
-      groups.push(made);
-    }
+    if (made) await storeCollection(made);
     await saveWorks(changed);
     endSelecting();
     render();
@@ -2633,6 +2646,8 @@ function openView(work) {
   const time = cover?.taken;
   byId('view-body').innerHTML = `${cover ? '<div class="view-cover" id="view-cover"></div>' : ''}
     <div class="view-title"><h2 id="view-heading">${escapeHtml(work.title || 'Untitled')}</h2>
+      <button type="button" class="collect" data-collect="1" aria-pressed="${collections.length > 0}" aria-label="Collections"
+        title="${collections.length ? `In ${escapeHtml(collections.map(group => group.name).join(', '))} · tap to change` : 'Add to a collection'}">${icon('collections')}</button>
       <button type="button" class="like" data-like="1" aria-pressed="${!!work.liked}" aria-label="Like" title="${work.liked ? 'Liked · tap to unlike' : 'Like'}">${icon('heart')}</button></div>
     ${artistOf(work) ? `<p class="view-artist">${escapeHtml(artistOf(work))}</p>` : ''}
     ${viewList.length > 1 ? `<div class="pool" id="view-photos">${viewList.map((photo, index) => `<button type="button" data-photo="${index}"
@@ -2808,6 +2823,26 @@ function toggleLike(work, after) {
     status(item.liked ? `Liked “${item.title || 'Untitled'}”` : `“${item.title || 'Untitled'}” no longer liked`);
   });
 }
+// The bookmark in the artwork view: adds the artwork to a collection, or takes it out of one it is in.
+async function collectViewed() {
+  if (!viewing || reading || writing) return;
+  const choice = await pickCollection(`Collections for “${viewing.title || 'Untitled'}”`, viewing);
+  if (!choice) return;
+  const collection = choice === 'new' ? await newCollection() : groups.find(group => group.id === choice && group.type === 'collection');
+  const work = viewing && works.find(item => item.id === viewing.id);
+  if (!collection || !work) return;
+  // A new collection only ever adds, even when its name matches one the artwork is in.
+  const removing = choice !== 'new' && work.collections.includes(collection.id);
+  const item = {...work,collections:removing ? work.collections.filter(key => key !== collection.id)
+    : [...new Set([...work.collections, collection.id])]};
+  act(async () => {
+    await storeCollection(collection);
+    await saveWorks([item]);
+    render();
+    if (viewDialog.open && viewing?.id === item.id) openView(item);
+    status(removing ? `Removed from “${collection.name}”` : `Added to “${collection.name}”`);
+  });
+}
 const likeViewed = () => toggleLike(viewing, work => {
   render();
   openView(work);
@@ -2973,6 +3008,13 @@ const EDIT_PREVIEW = 1600, EDIT_PAD = 24, EDIT_PAD_TOP = 64;
 // Sizes on the Size slider (longer side, px); the right end is full size.
 const SIZE_STOPS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2400, 2800, 3200, 3600, 4000, 4800, 6000];
 let ed = null, cropDrag = null, detailToken = 0, settleTimer = null;
+// The size last chosen at Done, kept apart for labels (which only need to stay readable) and
+// photos of the art: the next photo of the same kind opens at it. 0 is full size.
+const editKind = () => ed?.photo?.kind === 'label' ? 'label' : 'art';
+const lastEditSize = kind => {
+  const size = Number(remembered(`artseen-edit-size-${kind}`));
+  return SIZE_STOPS.includes(size) ? size : 0;
+};
 function editPhoto(photo) {
   if (ed) return Promise.resolve(null);
   return new Promise(resolve => {
@@ -2990,7 +3032,7 @@ const frameOf = () => ed.quarter % 2 ? [ed.H, ed.W] : [ed.W, ed.H];
 const turnOf = () => (ed.quarter * 90 + ed.angle) * Math.PI / 180;
 // Decodes a photo once into a small copy to draw the whole photo; the full size is decoded when
 // the 1:1 view needs it, and again at Done if it was not.
-async function loadEditSource(blob) {
+async function loadEditSource(blob, {usual = true} = {}) {
   const session = ed;
   setEditBusy(true, 'Opening the photo…');
   try {
@@ -3011,14 +3053,21 @@ async function loadEditSource(blob) {
     Object.assign(ed, {source:blob, preview, W:bitmap.width, H:bitmap.height, full:null, fullLoading:null, estimates:new Map(), view:'fit'});
     bitmap.close();
     showView();
-    resetGeometry();
+    // A size chosen in this editor stays; otherwise the usual one for this kind of photo.
+    const chosen = ed.chosenSize !== undefined;
+    resetGeometry(!usual ? 0 : chosen ? ed.chosenSize : lastEditSize(editKind()), {fromMemory:!chosen});
   } finally {
     if (session === ed) setEditBusy(false);
   }
 }
-function resetGeometry() {
-  Object.assign(ed, {quarter:0, angle:0, size:0, note:'', pan:null});
+function resetGeometry(size = 0, {fromMemory = false} = {}) {
+  Object.assign(ed, {quarter:0, angle:0, size:0, note:'', sizeNote:'', pan:null});
   const [bw, bh] = frameOf();
+  // A photo already smaller than the usual size stays as it is.
+  if (size && size < Math.max(bw, bh) - 1) {
+    ed.size = size;
+    if (fromMemory) ed.sizeNote = `Size set to ${size} px, as last time for ${editKind() === 'label' ? 'a label' : 'a photo of the art'}. Slide right for full size.`;
+  }
   ed.crop = {x:0, y:0, w:bw, h:bh};
   ed.userCrop = {...ed.crop};
   byId('edit-angle').value = 0;
@@ -3158,9 +3207,9 @@ function rotateEdit(step) {
   ed.quarter = (ed.quarter + step + 4) % 4;
   layoutEditor();
 }
-const editChanged = () => {
+const editChanged = ({size = true} = {}) => {
   const [bw, bh] = frameOf(), crop = ed.crop;
-  return !!(ed.quarter || ed.angle || ed.size || crop.x > .5 || crop.y > .5 || bw - crop.w > .5 || bh - crop.h > .5);
+  return !!(ed.quarter || ed.angle || (size && ed.size) || crop.x > .5 || crop.y > .5 || bw - crop.w > .5 || bh - crop.h > .5);
 };
 const sizeScale = () => {
   const long = Math.max(ed.crop.w, ed.crop.h);
@@ -3190,16 +3239,15 @@ function describeEdit(message = '') {
     return;
   }
   updateSizeControl();
-  info.textContent = message || ed.note || (ed.view === 'detail'
+  info.textContent = message || [ed.note, ed.sizeNote].filter(Boolean).join(' ') || (ed.view === 'detail'
     ? 'The photo at the chosen size, close up. Pinch or double-tap to zoom, drag to look around; hold Original to compare.'
     : 'Drag the corners or edges to crop. To judge the detail a size keeps, look closer: 1:1, pinch or double-tap.');
   settleSize();
 }
 // The edited photo at full quality (or the chosen size) as a JPEG.
 // decoded: the full-size photo when it is already decoded (for the 1:1 view).
-async function renderEdit(decoded = null) {
+async function renderEdit(decoded = null, scale = sizeScale()) {
   const {crop, W, H} = ed, [bw, bh] = frameOf();
-  const scale = sizeScale();
   const bitmap = decoded || await createImageBitmap(ed.source);
   try {
     const canvas = document.createElement('canvas');
@@ -3260,8 +3308,10 @@ byId('edit-external').onclick = async () => {
   setEditBusy(true, 'Preparing the photo…');
   let note = '';
   try {
-    // Crop and turns made here go along, so the other app starts from them.
-    const blob = editChanged() ? await renderEdit() : ed.source;
+    // Crop and turns made here go along, so the other app starts from them. The size only when
+    // moved here: the usual size is set again when the photo comes back, so the other app gets every pixel.
+    const sized = ed.chosenSize !== undefined;
+    const blob = editChanged({size:sized}) ? await renderEdit(null, sized ? sizeScale() : 1) : ed.source;
     if (session !== ed) return;
     setEditBusy(true, 'Waiting for the other app…');
     const result = await editElsewhere(blob);
@@ -3344,7 +3394,8 @@ byId('edit-angle').oninput = event => {
 byId('edit-reset').onclick = () => {
   if (!ed?.preview || ed.busy) return;
   setView('fit');
-  if (ed.source !== ed.original) loadEditSource(ed.original).catch(console.error);
+  delete ed.chosenSize;
+  if (ed.source !== ed.original) loadEditSource(ed.original, {usual:false}).catch(console.error);
   else resetGeometry();
 };
 // ---- 1:1: a piece of the photo at the chosen size, one photo pixel per screen point (on a phone
@@ -3593,6 +3644,8 @@ function settleSize() {
 byId('size-range').oninput = event => {
   if (!ed?.preview || ed.busy) return;
   ed.size = ed.stops[Number(event.target.value)] || 0;
+  ed.chosenSize = ed.size;
+  ed.sizeNote = '';
   describeEdit();
   if (ed.view === 'detail') drawDetail(false);
   else drawEditor();
@@ -3616,6 +3669,8 @@ compareButton.addEventListener('contextmenu', event => event.preventDefault());
 byId('edit-done').onclick = async () => {
   if (!ed?.preview || ed.busy) return;
   const session = ed;
+  // What the slider was set to, even where this photo was smaller: the next larger one gets it.
+  if (ed.chosenSize !== undefined) try { localStorage.setItem(`artseen-edit-size-${editKind()}`, String(ed.chosenSize)); } catch {}
   if (!editChanged()) {
     ed.result = ed.source === ed.original ? null : ed.source;
     editDialog.close();
@@ -3819,6 +3874,7 @@ byId('view-body').onclick = event => {
   if (button.dataset.share) sendPhoto(viewList[viewIndex], button);
   if (button.dataset.changeVisit) changeVisit(viewing);
   if (button.dataset.like) likeViewed();
+  if (button.dataset.collect) collectViewed();
   if (button.dataset.map) {
     mapFocus = placeOf(viewing)?.spot;
     viewDialog.close();
