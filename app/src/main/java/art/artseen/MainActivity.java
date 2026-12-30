@@ -6,6 +6,8 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.UriPermission;
+import android.database.Cursor;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -15,6 +17,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
@@ -56,7 +59,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
@@ -70,6 +76,11 @@ public final class MainActivity extends Activity {
     private static final int SAVE_EXPORT = 102;
     private static final int PICK_BACKUP = 103;
     private static final int EDIT_PHOTO = 104;
+    private static final int PICK_FOLDER = 105;
+    private static final int PICK_RESTORE_FOLDER = 106;
+    // Back up to folder: the only names artseen reads or writes there, all at most one level deep:
+    // artseen.json, artseen-new.json, README.txt, photos/<id>.jpg, notes/<id>.png and the like.
+    private static final Pattern FOLDER_PATH = Pattern.compile("^(?:(?:photos|notes)/)?[\\w-]{1,100}\\.[a-z]{2,5}$");
     private static final int ASK_LOCATION = 200;
     private static final int ASK_MEDIA_LOCATION = 201;
     private static final long CAPTURE_RETENTION_MS = 24 * 60 * 60 * 1000L;
@@ -110,6 +121,14 @@ public final class MainActivity extends Activity {
     private Uri editUri;
     private String editKey;
     private byte[] editDigest;
+    // Back up to folder. The folder whose files are listed (the backup folder, or one picked to
+    // restore from) and its files by path ("photos/<id>.jpg"); reads and writes go only to these.
+    private volatile Uri folderTree;
+    private final Map<String, Uri> folderFiles = new ConcurrentHashMap<>();
+    private final Map<String, String> folderDirs = new ConcurrentHashMap<>();
+    // The file being written; the page sends it in pieces, like Export archive.
+    private OutputStream folderStream;
+    private String folderPath;
     private TextRecognizer recognizer;
     private ClipboardManager clipboard;
     private String geoOrigin;
@@ -149,7 +168,10 @@ public final class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
-                if (url.toString().startsWith(ORIGIN + "/assets/") || url.toString().startsWith(ORIGIN + "/shared/")) {
+                if (url.toString().startsWith(ORIGIN + "/folder/") && "GET".equals(request.getMethod())) {
+                    WebResourceResponse file = folderResponse(url.getPath());
+                    if (file != null) return file;
+                } else if (url.toString().startsWith(ORIGIN + "/assets/") || url.toString().startsWith(ORIGIN + "/shared/")) {
                     WebResourceResponse response = assets.shouldInterceptRequest(url);
                     if (response != null) return response;
                 } else if ("https".equals(url.getScheme()) && NETWORK_HOSTS.contains(url.getHost())
@@ -491,6 +513,24 @@ public final class MainActivity extends Activity {
         } else if (requestCode == PICK_BACKUP) {
             Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
             finishSelection(uri != null ? new Uri[]{uri} : null);
+        } else if (requestCode == PICK_FOLDER) {
+            Uri tree = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            String chosen = tree != null ? keepBackupFolder(tree) : null;
+            if (web != null) web.evaluateJavascript("artseenFolderChosen(" + (chosen == null ? "null" : JSONObject.quote(chosen)) + ")", null);
+        } else if (requestCode == PICK_RESTORE_FOLDER) {
+            Uri tree = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            new Thread(() -> {
+                String listing = null;
+                if (tree != null) {
+                    try {
+                        listing = new JSONObject().put("name", folderName(tree)).put("files", indexFolder(tree)).toString();
+                    } catch (Exception failure) {
+                        Log.w("artseen", "Cannot read the folder", failure);
+                    }
+                }
+                String reply = listing == null ? "null" : JSONObject.quote(listing);
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript("artseenRestoreFolder(" + reply + ")", null); });
+            }, "artseen-folder").start();
         } else if (requestCode == SAVE_EXPORT) {
             boolean ready = false;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -557,6 +597,135 @@ public final class MainActivity extends Activity {
         exportStream = null;
         exportUri = null;
         exportFile = null;
+        return ok && !discard;
+    }
+
+
+    // ---------- Back up to folder ----------
+    // You pick a folder once (say Documents/artseen); artseen keeps permission to write there, so it
+    // survives updates and needs no storage permission. The folder holds what a backup ZIP holds:
+    // artseen.json, README.txt, photos/ and notes/. The page decides what to write; this lists,
+    // writes, renames and (for restoring) reads files by path, and nothing outside that folder.
+
+    // The backup folder, while artseen may still read and write it (you can take that away in settings).
+    private Uri savedFolder() {
+        String saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString("backupFolder", null);
+        if (saved == null) return null;
+        Uri tree = Uri.parse(saved);
+        for (UriPermission permission : getContentResolver().getPersistedUriPermissions()) {
+            if (permission.getUri().equals(tree) && permission.isReadPermission() && permission.isWritePermission()) return tree;
+        }
+        return null;
+    }
+
+    // Keeps the folder picked for backups; lets go of the one before. Returns its name, or null.
+    private String keepBackupFolder(Uri tree) {
+        try {
+            getContentResolver().takePersistableUriPermission(tree, URI_FLAGS);
+            Uri before = savedFolder();
+            if (before != null && !before.equals(tree)) {
+                getContentResolver().releasePersistableUriPermission(before, URI_FLAGS);
+            }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("backupFolder", tree.toString()).apply();
+            return folderName(tree);
+        } catch (Exception failure) {
+            Log.w("artseen", "Cannot keep the backup folder", failure);
+            return null;
+        }
+    }
+
+    private String folderName(Uri tree) {
+        Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        try (Cursor cursor = getContentResolver().query(root, new String[]{Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && cursor.getString(0) != null) return cursor.getString(0);
+        } catch (Exception failure) {
+            Log.w("artseen", "No folder name", failure);
+        }
+        return "backup folder";
+    }
+
+    // Lists the folder and its photos/ and notes/ folders: {"photos/<id>.jpg": size, …} (size -1 if unknown).
+    private synchronized JSONObject indexFolder(Uri tree) throws Exception {
+        closeFolderFile(true);
+        folderTree = null;
+        folderFiles.clear();
+        folderDirs.clear();
+        JSONObject files = new JSONObject();
+        String root = DocumentsContract.getTreeDocumentId(tree);
+        folderDirs.put("", root);
+        listFolder(tree, root, "", files);
+        for (String sub : new String[]{"photos", "notes"}) {
+            String id = folderDirs.get(sub);
+            if (id != null) listFolder(tree, id, sub + "/", files);
+        }
+        folderTree = tree;
+        return files;
+    }
+
+    private void listFolder(Uri tree, String dirId, String prefix, JSONObject files) throws Exception {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, dirId);
+        String[] columns = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE};
+        try (Cursor cursor = getContentResolver().query(children, columns, null, null, null)) {
+            if (cursor == null) throw new IOException("Cannot list the folder");
+            while (cursor.moveToNext()) {
+                String id = cursor.getString(0), name = cursor.getString(1), type = cursor.getString(2);
+                if (id == null || name == null) continue;
+                if (Document.MIME_TYPE_DIR.equals(type)) {
+                    if (prefix.isEmpty() && ("photos".equals(name) || "notes".equals(name))) folderDirs.put(name, id);
+                    continue;
+                }
+                String path = prefix + name;
+                if (!FOLDER_PATH.matcher(path).matches()) continue;
+                folderFiles.put(path, DocumentsContract.buildDocumentUriUsingTree(tree, id));
+                files.put(path, cursor.isNull(3) ? -1 : cursor.getLong(3));
+            }
+        }
+    }
+
+    private static String mimeOf(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".avif")) return "image/avif";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".txt")) return "text/plain";
+        return "application/octet-stream";
+    }
+
+    // A file the page asked for while restoring from a folder: only one listed in that folder.
+    private WebResourceResponse folderResponse(String urlPath) {
+        if (urlPath == null || !urlPath.startsWith("/folder/")) return null;
+        Uri file = folderFiles.get(urlPath.substring("/folder/".length()));
+        if (file == null) return null;
+        try {
+            InputStream in = getContentResolver().openInputStream(file);
+            return in == null ? null : new WebResourceResponse("application/octet-stream", null, in);
+        } catch (Exception failure) {
+            Log.w("artseen", "Cannot read from the folder", failure);
+            return null;
+        }
+    }
+
+    // Closes the file being written; a failed one is removed, so it is not taken for a finished one.
+    private synchronized boolean closeFolderFile(boolean discard) {
+        boolean ok = folderStream != null;
+        try {
+            if (folderStream != null) folderStream.close();
+        } catch (IOException failure) {
+            ok = false;
+        }
+        if ((discard || !ok) && folderPath != null) {
+            Uri file = folderFiles.remove(folderPath);
+            try {
+                if (file != null) DocumentsContract.deleteDocument(getContentResolver(), file);
+            } catch (Exception ignored) {
+                // Left behind; its size will not match, so the next backup writes it again.
+            }
+        }
+        folderStream = null;
+        folderPath = null;
         return ok && !discard;
     }
 
@@ -921,6 +1090,150 @@ public final class MainActivity extends Activity {
                 JSONArray names = new JSONArray(sharedWaiting);
                 sharedWaiting.clear();
                 return names.toString();
+            }
+        }
+
+
+        // Back up to folder: {"name": …} of the backup folder, or "" if there is none (or no permission).
+        @JavascriptInterface
+        public String backupFolder() {
+            Uri tree = savedFolder();
+            if (tree == null) return "";
+            try {
+                return new JSONObject().put("name", folderName(tree)).toString();
+            } catch (Exception failure) {
+                return "";
+            }
+        }
+
+        // Opens Android's folder picker: for backups (kept, with permission to write) or to restore from.
+        @JavascriptInterface
+        public void chooseFolder(boolean forBackup) {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | (forBackup ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION : 0));
+                Uri saved = savedFolder();
+                // Starts in the backup folder, or in Documents, where a new folder "artseen" can be made.
+                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, saved != null
+                        ? DocumentsContract.buildDocumentUriUsingTree(saved, DocumentsContract.getTreeDocumentId(saved))
+                        : DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"));
+                try {
+                    startActivityForResult(intent, forBackup ? PICK_FOLDER : PICK_RESTORE_FOLDER);
+                } catch (ActivityNotFoundException failure) {
+                    web.evaluateJavascript(forBackup ? "artseenFolderChosen(null)" : "artseenRestoreFolder(null)", null);
+                }
+            });
+        }
+
+        // Lists the backup folder before a backup: JSON {path: size}, or "" if it cannot be reached.
+        @JavascriptInterface
+        public String folderList() {
+            Uri tree = savedFolder();
+            if (tree == null) return "";
+            try {
+                return indexFolder(tree).toString();
+            } catch (Exception failure) {
+                Log.w("artseen", "Cannot list the backup folder", failure);
+                return "";
+            }
+        }
+
+        // Starts writing one file of the backup folder (replacing it if there); then writeFolder, finishFolderFile.
+        @JavascriptInterface
+        public boolean beginFolderFile(String path) {
+            synchronized (MainActivity.this) {
+                closeFolderFile(true);
+                Uri tree = folderTree;
+                if (tree == null || path == null || !FOLDER_PATH.matcher(path).matches()) return false;
+                try {
+                    int slash = path.indexOf('/');
+                    String dir = slash < 0 ? "" : path.substring(0, slash), name = path.substring(slash + 1);
+                    String dirId = folderDirs.get(dir);
+                    if (dirId == null) {
+                        Uri made = DocumentsContract.createDocument(getContentResolver(),
+                                DocumentsContract.buildDocumentUriUsingTree(tree, folderDirs.get("")), Document.MIME_TYPE_DIR, dir);
+                        if (made == null) return false;
+                        dirId = DocumentsContract.getDocumentId(made);
+                        folderDirs.put(dir, dirId);
+                    }
+                    // Replaced by a new file rather than overwritten: not every storage shortens a file it overwrites.
+                    Uri old = folderFiles.remove(path);
+                    if (old != null) DocumentsContract.deleteDocument(getContentResolver(), old);
+                    Uri file = DocumentsContract.createDocument(getContentResolver(),
+                            DocumentsContract.buildDocumentUriUsingTree(tree, dirId), mimeOf(name), name);
+                    if (file == null) return false;
+                    folderFiles.put(path, file);
+                    folderPath = path;
+                    folderStream = getContentResolver().openOutputStream(file, "w");
+                    return folderStream != null;
+                } catch (Exception failure) {
+                    Log.w("artseen", "Cannot write to the backup folder", failure);
+                    closeFolderFile(true);
+                    return false;
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public boolean writeFolder(String base64) {
+            synchronized (MainActivity.this) {
+                if (folderStream == null) return false;
+                try {
+                    folderStream.write(Base64.decode(base64, Base64.DEFAULT));
+                    return true;
+                } catch (IOException | IllegalArgumentException failure) {
+                    Log.w("artseen", "Backup folder write failed", failure);
+                    return false;
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public boolean finishFolderFile() {
+            return closeFolderFile(false);
+        }
+
+        @JavascriptInterface
+        public void cancelFolderFile() {
+            closeFolderFile(true);
+        }
+
+        // A photo's earlier file, when its name changed (an edited PNG is saved as JPEG): only in photos/.
+        @JavascriptInterface
+        public boolean deleteFolderFile(String path) {
+            synchronized (MainActivity.this) {
+                if (path == null || !path.startsWith("photos/") || !FOLDER_PATH.matcher(path).matches()) return false;
+                Uri file = folderFiles.remove(path);
+                try {
+                    return file != null && DocumentsContract.deleteDocument(getContentResolver(), file);
+                } catch (Exception failure) {
+                    Log.w("artseen", "Cannot delete in the backup folder", failure);
+                    return false;
+                }
+            }
+        }
+
+        // artseen-new.json becomes artseen.json once it is complete, so the folder always has a whole one.
+        @JavascriptInterface
+        public boolean replaceFolderFile(String from, String to) {
+            synchronized (MainActivity.this) {
+                if (from == null || to == null || !FOLDER_PATH.matcher(from).matches() || !FOLDER_PATH.matcher(to).matches()
+                        || from.contains("/") || to.contains("/")) return false;
+                Uri source = folderFiles.get(from);
+                if (source == null) return false;
+                try {
+                    Uri old = folderFiles.remove(to);
+                    if (old != null) DocumentsContract.deleteDocument(getContentResolver(), old);
+                    Uri renamed = DocumentsContract.renameDocument(getContentResolver(), source, to);
+                    if (renamed == null) return false;
+                    folderFiles.remove(from);
+                    folderFiles.put(to, renamed);
+                    return true;
+                } catch (Exception failure) {
+                    Log.w("artseen", "Cannot rename in the backup folder", failure);
+                    return false;
+                }
             }
         }
 

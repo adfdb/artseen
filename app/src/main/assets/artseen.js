@@ -503,13 +503,32 @@ function read(store, key) {
 // Every change to artworks, visits, collections or photos also records when it happened, so the
 // backup reminder knows whether anything is missing from the last backup.
 const ARCHIVE_STORES = ['works','groups','photos','notes','noteImages'];
+// Each artwork, visit, collection and photo saved also gets the time (`changed`), so that a restore
+// keeps the newer of two versions. change: true for your changes; 'restore' writes a backup's records
+// as they are (their own times) but still counts as a change; false for housekeeping (thumbnails).
+const STAMPED = new Set(['works','groups','photos']);
+function stamping(tx, time) {
+  const wrapped = new Map();
+  const bound = (target, key) => typeof target[key] === 'function' ? target[key].bind(target) : target[key];
+  const storeOf = name => {
+    const store = tx.objectStore(name);
+    if (!STAMPED.has(name)) return store;
+    if (!wrapped.has(name)) wrapped.set(name, new Proxy(store, {get: (target, key) => key === 'put'
+      ? record => {
+        if (isRecord(record)) record.changed = time;
+        return target.put(record);
+      } : bound(target, key)}));
+    return wrapped.get(name);
+  };
+  return new Proxy(tx, {get: (target, key) => key === 'objectStore' ? storeOf : bound(target, key)});
+}
 function commit(stores, apply, change = true) {
-  const changes = change && stores.some(store => ARCHIVE_STORES.includes(store));
+  const changes = !!change && stores.some(store => ARCHIVE_STORES.includes(store));
   const time = Date.now();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(changes && !stores.includes('settings') ? [...stores, 'settings'] : stores, 'readwrite');
     try {
-      apply(tx);
+      apply(change === true ? stamping(tx, time) : tx);
       if (changes) tx.objectStore('settings').put({id:'last-change',time});
     } catch (failure) { tx.abort(); reject(failure); return; }
     tx.oncomplete = () => {
@@ -603,7 +622,8 @@ async function seedExamples() {
       [collection,session].forEach(group => tx.objectStore('groups').put(group));
       settings.put({id:'initialized'});
     };
-  });
+  // Not a change of yours: the examples have no change time, so a backup's version of them wins.
+  }, false);
 }
 // Reads the capture time and GPS position from a JPEG's EXIF block.
 function readExif(buffer) {
@@ -1062,7 +1082,7 @@ async function newCollection() {
     names:() => groups.filter(group => group.type === 'collection').map(group => group.name)});
   if (!answer) return null;
   return groups.find(group => group.type === 'collection' && textKey(group.name) === textKey(answer.name))
-    || {id:id(),type:'collection',name:answer.name};
+    || {id:id(),type:'collection',name:answer.name,added:Date.now()};
 }
 async function storeCollection(collection) {
   if (groups.includes(collection)) return;
@@ -1738,6 +1758,7 @@ function render() {
   main.classList.toggle('tab-page', !active);
   main.innerHTML = `${active ? `<button class="back" data-action="back">${icon('back')}All ${view === 'session' ? 'visits' : 'collections'}</button>` : ''}
     ${leadHtml(escapeHtml(title), subtitle, action, active ? null : true)}
+    ${active ? '' : restoreOffer()}
     ${view === 'archive' && !active ? backupReminder() + suggestionList() : ''}
     ${gallery ? `<div class="tools"><input type="search" id="search" aria-label="Search artworks" placeholder="Search artworks…" value="${escapeHtml(query)}">
       <button type="button" class="icon-btn${archive && filtering() ? ' active' : ''}" id="tools-toggle" data-action="tools" aria-expanded="${toolsOpen}" aria-controls="tool-panel"
@@ -1861,7 +1882,7 @@ function newVisitFor(draft, placeName) {
   const times = draft.photos.map(photo => photo.taken).filter(Boolean);
   const time = times.length ? Math.min(...times) : draft.added || Date.now();
   const venue = placeName || (hasPlace(draft.place) && nearestPlace(draft.place)?.name) || '';
-  return {id:id(),type:'session',name:venue || `Gallery visit, ${shortDate(time)}`,venue,date:localDate(time),
+  return {id:id(),added:Date.now(),type:'session',name:venue || `Gallery visit, ${shortDate(time)}`,venue,date:localDate(time),
     place:strip(draft.place) || null};
 }
 // A new artwork added outside a visit goes into the visit of the same day and place, until you
@@ -2244,7 +2265,7 @@ function openGroup(existing, preset = null) {
   byId('art-places').open = false;
   byId('art-places').hidden = true;
   groupMove = preset?.move || null;
-  groupDraft = existing ? {...existing} : preset ? {id:id(),type:preset.type || 'session',place:preset.place} : {id:id(),type:view};
+  groupDraft = existing ? {...existing} : preset ? {id:id(),added:Date.now(),type:preset.type || 'session',place:preset.place} : {id:id(),added:Date.now(),type:view};
   // Visits saved before they had a position take one from their photos.
   if (groupDraft.type === 'session' && groupDraft.place === undefined && existing) {
     groupDraft.place = strip(photoPlace([...photos.values()].filter(photo => photo.session === existing.id)));
@@ -3975,6 +3996,7 @@ async function editDraftPhoto(photo) {
   if (saved?.blob !== photo.blob) releasePhoto(photo.blob);
   if (photo.thumb && saved?.thumb !== photo.thumb) releasePhoto(photo.thumb);
   photo.blob = blob;
+  photo.edited = Date.now();
   photo.thumb = await makeThumb(blob).catch(() => undefined) || undefined;
   if (draft !== artDraft) return;
   renderPhotos();
@@ -4511,7 +4533,7 @@ async function fetchNoteImages(noteId) {
 // ---------- Backup: Export archive / Restore from backup ----------
 // A backup is a plain ZIP: artseen.json (all details) and photos/<id>.jpg, readable without artseen.
 const BACKUP_FORMAT = 'artseen-backup';
-let lastBackup = 0, lastChange = 0, backupSnoozed = 0;
+let lastBackup = 0, lastBackupFolder = '', lastChange = 0, backupSnoozed = 0;
 const encoder = new TextEncoder();
 const CRC_TABLE = Array.from({length:256}, (_, n) => {
   let c = n;
@@ -4698,6 +4720,12 @@ function exportArchive() {
     writeBackup('file');
     return;
   }
+  const folder = backupFolderName();
+  byId('export-folder').hidden = !folderSupported();
+  byId('export-folder-title').textContent = folder ? `Back up to “${folder}”` : 'Back up to a folder…';
+  byId('export-folder-note').textContent = folder ? 'Adds only new and changed photos; the folder stays when artseen is uninstalled'
+    : 'Pick a folder once, such as Documents/artseen; later backups add only what changed';
+  byId('export-folder-change').hidden = !folder;
   const size = backupSize();
   byId('export-size').textContent = `About ${formatBytes(size)}: ${count(works.length,'artwork')} and ${count(photos.size,'photo')}.`
     + (size > 25e6 ? ' Email and chat apps may refuse a file this large; Drive or a file is safer.' : '');
@@ -4707,8 +4735,19 @@ byId('export-options').onclick = event => {
   const how = event.target.closest('[data-export-to]')?.dataset.exportTo;
   if (!how) return;
   exportMenu.close();
-  writeBackup(how);
+  if (how === 'folder' || how === 'change-folder') backupToFolder(how === 'change-folder');
+  else writeBackup(how);
 };
+// artseen.json: everything but the photos and note images, which are files beside it.
+async function backupManifest(list, images) {
+  const settings = (await read('settings')).filter(item => item.id !== 'initialized');
+  return {format:BACKUP_FORMAT,version:1,exported:new Date().toISOString(),works,groups,settings,notes,
+    photos:list.map(({blob, thumb, ...meta}) => ({...meta,file:photoFile({id:meta.id,blob}),type:blob.type || 'image/jpeg'})),
+    noteImages:images.map(({blob, ...meta}) => ({...meta,file:noteImageFile({id:meta.id,blob}),type:blob.type || 'image/jpeg'}))};
+}
+const BACKUP_README = 'artseen backup. artseen.json holds artworks, visits, collections and notes '
+  + '(note text is Markdown; note-image:<id> refers to notes/<id>.*); the photos folder holds every photo and the notes folder '
+  + 'the images saved with notes. Restore it with "Restore from backup" in artseen.\n';
 async function writeBackup(how) {
   if (reading || writing) return;
   const name = `artseen-backup-${localDate(Date.now())}.zip`;
@@ -4735,14 +4774,8 @@ async function writeBackup(how) {
   const list = [...photos.values()], images = [...noteImages.values()];
   try {
     const zip = zipWriter(sink);
-    const settings = (await read('settings')).filter(item => item.id !== 'initialized');
-    const manifest = {format:BACKUP_FORMAT,version:1,exported:new Date().toISOString(),works,groups,settings,notes,
-      photos:list.map(({blob, thumb, ...meta}) => ({...meta,file:photoFile({id:meta.id,blob}),type:blob.type || 'image/jpeg'})),
-      noteImages:images.map(({blob, ...meta}) => ({...meta,file:noteImageFile({id:meta.id,blob}),type:blob.type || 'image/jpeg'}))};
-    await zip.add('artseen.json', encoder.encode(JSON.stringify(manifest)));
-    await zip.add('README.txt', encoder.encode('artseen backup. artseen.json holds artworks, visits, collections and notes '
-      + '(note text is Markdown; note-image:<id> refers to notes/<id>.*); the photos folder holds every photo and the notes folder '
-      + 'the images saved with notes. Restore it with "Restore from backup" in artseen.\n'));
+    await zip.add('artseen.json', encoder.encode(JSON.stringify(await backupManifest(list, images))));
+    await zip.add('README.txt', encoder.encode(BACKUP_README));
     for (const [index, photo] of list.entries()) {
       if (cancelled) throw new Error('cancelled');
       progress(`Exporting photo ${index + 1} of ${list.length}…`, index, list.length);
@@ -4756,8 +4789,7 @@ async function writeBackup(how) {
     progress('Finishing…', list.length, list.length);
     await zip.finish();
     await sink.close();
-    lastBackup = Date.now();
-    await commit(['settings'], tx => tx.objectStore('settings').put({id:'last-backup',time:lastBackup}));
+    await backedUp();
     status(how === 'share' ? 'Backup ready. Pick the app to send it to.'
       : `Exported ${count(works.length,'artwork')} and ${count(list.length,'photo')}`);
   } catch (failure) {
@@ -4771,6 +4803,135 @@ async function writeBackup(how) {
     updateStorageNote();
     if (view === 'archive' && !scope) render();
   }
+}
+
+// ---------- Back up to folder (on the phone) ----------
+// A folder you pick once, say Documents/artseen, holds what a backup ZIP holds: artseen.json,
+// README.txt, photos/ and notes/. A backup writes only photos and note images that are not there
+// yet, whose file has another size, or that were edited since the last backup to the folder (the
+// file is replaced: the folder keeps one file per photo, its current version); then artseen.json,
+// last, so the folder always has a complete one. Files of photos deleted since stay
+// (a restore reads only what artseen.json lists). The folder stays when artseen is uninstalled;
+// copy it off the phone too (USB, Syncthing, a sync app for Drive).
+const folderSupported = () => !!globalThis.ArtseenNative?.chooseFolder;
+const FOLDER_CHUNK = 768 * 1024;
+let folderReply = null;
+globalThis.artseenFolderChosen = name => folderReply?.(name);
+globalThis.artseenRestoreFolder = listing => folderReply?.(listing);
+function askNative(start) {
+  return new Promise(resolve => {
+    folderReply = value => {
+      folderReply = null;
+      resolve(value);
+    };
+    start();
+  });
+}
+// The backup folder's name ('' if none, or if artseen may no longer use it); kept for the reminder.
+let knownFolder = '';
+function backupFolderName() {
+  if (!folderSupported()) return '';
+  try { knownFolder = JSON.parse(globalThis.ArtseenNative.backupFolder() || 'null')?.name || ''; } catch { knownFolder = ''; }
+  return knownFolder;
+}
+const chooseBackupFolder = () => askNative(() => globalThis.ArtseenNative.chooseFolder(true));
+async function folderWrite(path, bytes) {
+  const native = globalThis.ArtseenNative;
+  if (!native.beginFolderFile(path)) throw new Error(`Could not write ${path}`);
+  try {
+    for (let at = 0; at < bytes.length; at += FOLDER_CHUNK) {
+      if (!native.writeFolder(toBase64(bytes.subarray(at, at + FOLDER_CHUNK)))) throw new Error(`Could not write ${path}`);
+    }
+    if (!native.finishFolderFile()) throw new Error(`Could not finish ${path}`);
+  } catch (failure) {
+    native.cancelFolderFile();
+    throw failure;
+  }
+}
+async function backupToFolder(change = false) {
+  if (reading || writing) return;
+  let name = change ? '' : backupFolderName();
+  if (!name) name = await chooseBackupFolder() || '';
+  if (!name) return;
+  writing = true;
+  cancelled = false;
+  try {
+    progress(`Looking at the folder “${name}”…`, 0, 0);
+    const listed = globalThis.ArtseenNative.folderList();
+    if (!listed) throw new Error('unreachable');
+    const files = JSON.parse(listed);
+    const since = (await read('settings', 'folder-backup'))?.time || 0;
+    const stale = (path, blob, edited = 0) => !(path in files) || (files[path] >= 0 && files[path] !== blob.size) || edited > since;
+    const list = [...photos.values()], images = [...noteImages.values()];
+    const due = [...list.filter(photo => stale(photoFile(photo), photo.blob, photo.edited)).map(photo => [photoFile(photo), photo.blob]),
+      ...images.filter(image => stale(noteImageFile(image), image.blob)).map(image => [noteImageFile(image), image.blob])];
+    for (const [index, [path, blob]] of due.entries()) {
+      if (cancelled) throw new Error('cancelled');
+      progress(`Backing up photo ${index + 1} of ${due.length}…`, index, due.length);
+      await folderWrite(path, new Uint8Array(await blob.arrayBuffer()));
+    }
+    // An edited PNG or WebP is saved as JPEG: its file under the old name goes, so the folder keeps one per photo.
+    const current = new Set(list.map(photoFile));
+    for (const photo of list) for (const path of Object.keys(files)) {
+      if (path.startsWith(`photos/${photo.id}.`) && !current.has(path)) globalThis.ArtseenNative.deleteFolderFile(path);
+    }
+    progress('Finishing…', due.length, due.length);
+    if (!('README.txt' in files)) await folderWrite('README.txt', encoder.encode(BACKUP_README));
+    await folderWrite('artseen-new.json', encoder.encode(JSON.stringify(await backupManifest(list, images))));
+    if (!globalThis.ArtseenNative.replaceFolderFile('artseen-new.json', 'artseen.json')) throw new Error('Could not finish artseen.json');
+    knownFolder = name;
+    const time = await backedUp(name);
+    await commit(['settings'], tx => tx.objectStore('settings').put({id:'folder-backup',time}), false);
+    status(due.length ? `Backed up to “${name}”: ${count(due.length,'new or changed photo')}; the rest were there already.`
+      : `Backed up to “${name}”: no new photos, details updated.`);
+  } catch (failure) {
+    console.error(failure);
+    status(cancelled ? 'Backup stopped. Photos written so far stay in the folder; the next backup goes on from there.'
+      : failure.message === 'unreachable' ? (knownFolder = '', 'The backup folder cannot be reached (moved, deleted, or permission taken away). Choose it again: Export archive → Change backup folder.')
+      : 'Backup to the folder failed. Check free space and try again; photos written so far stay.');
+  } finally {
+    writing = false;
+    progressDialog.close();
+    updateStorageNote();
+    if (view === 'archive' && !scope) render();
+  }
+}
+// Restore from a folder: the folder's files, read through the app, as the entries of a ZIP would be.
+async function restoreFromFolder() {
+  if (reading || writing) return;
+  const reply = await askNative(() => globalThis.ArtseenNative.chooseFolder(false));
+  let listing;
+  try { listing = reply && JSON.parse(reply); } catch { listing = null; }
+  if (!isRecord(listing) || !isRecord(listing.files)) {
+    if (reply !== null) status('That folder could not be read.');
+    return;
+  }
+  const entries = new Map(Object.entries(listing.files).map(([path, size]) => [path, {path, size:Number(size)}]));
+  return restoreArchive({folder:textOf(listing.name) || 'folder', entries});
+}
+async function folderBlob(entry, type) {
+  if (entry.size > MAX_ENTRY_BYTES) throw new Error('Backup entry too large');
+  const response = await fetch(`/folder/${entry.path.split('/').map(encodeURIComponent).join('/')}`);
+  if (!response.ok || !response.body) throw new Error('Missing from the folder');
+  const reader = response.body.getReader(), parts = [];
+  for (let total = 0; ;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_ENTRY_BYTES) {
+      reader.cancel().catch(() => {});
+      throw new Error('Backup entry too large');
+    }
+    parts.push(value);
+  }
+  return new Blob(parts, {type});
+}
+// After a backup is written: when, and to which folder (none for a ZIP).
+async function backedUp(folder = '') {
+  lastBackup = Date.now();
+  lastBackupFolder = folder;
+  await commit(['settings'], tx => tx.objectStore('settings').put({id:'last-backup',time:lastBackup,...(folder && {folder})}));
+  return lastBackup;
 }
 // Reads the ZIP's table of contents (including ZIP64) without loading the whole file.
 async function readZip(file) {
@@ -4814,6 +4975,7 @@ async function readZip(file) {
 }
 const MAX_ENTRY_BYTES = 300 * 1024 * 1024;
 async function entryBlob(file, entry, type = '') {
+  if (file.folder) return folderBlob(entry, type);
   const head = new DataView(await file.slice(entry.start, entry.start + 30).arrayBuffer());
   const from = entry.start + 30 + head.getUint16(26, true) + head.getUint16(28, true);
   const raw = file.slice(from, from + entry.size, type);
@@ -4878,12 +5040,12 @@ function cleanWork(work) {
     session:idOrBlank(work.session),collections:idList(work.collections),photos:idList(work.photos),
     added:timeOf(work.added) ?? 0};
   if ('place' in work) clean.place = cleanPlace(work.place);
-  return clean;
+  return withTimes(clean, 'changed');
 }
 function cleanPhoto(photo) {
   if (!isRecord(photo) || !validId(photo.id) || !(photo.blob instanceof Blob)) return null;
   const clean = withTimes({...photo,kind:photo.kind === 'label' ? 'label' : 'art',work:idOrBlank(photo.work),
-    session:idOrBlank(photo.session),cover:photo.cover === true,added:timeOf(photo.added) ?? 0}, 'taken');
+    session:idOrBlank(photo.session),cover:photo.cover === true,added:timeOf(photo.added) ?? 0}, 'taken', 'changed', 'edited');
   if (!inRange(clean.lat, clean.lon)) {
     delete clean.lat;
     delete clean.lon;
@@ -4898,7 +5060,7 @@ function cleanGroup(group) {
     venue:textOf(group.venue),date:/^\d{4}-\d{2}-\d{2}$/.test(group.date) ? group.date : ''};
   if ('place' in group) clean.place = cleanPlace(group.place);
   if ('cover' in clean && !validId(clean.cover)) delete clean.cover;
-  return clean;
+  return withTimes(clean, 'added', 'changed');
 }
 function cleanNote(note) {
   if (!isRecord(note) || !validId(note.id) || !['work','artist','session'].includes(note.about)
@@ -4917,16 +5079,73 @@ async function copiedEntry(file, entry, type) {
   const safe = IMAGE_TYPES.has(type) ? type : 'image/jpeg';
   return new Blob([await (await entryBlob(file, entry, safe)).arrayBuffer()], {type:safe});
 }
-// Adds everything from a backup. Items with the same id are replaced by the backup's version; nothing is deleted.
+// What a restore writes. An item in both the backup and here (same id) is the same item when both
+// say when it was made (`added`) and agree; the newer version stays (`changed`, for notes `updated`;
+// a version without a time is the older one, so a backup from before times were kept behaves as it
+// always did: its version replaces yours, unless you changed yours since). Made at different times,
+// the ids clash, by chance or because the file was made that way: the backup's item is added beside
+// yours under a new id, with everything in the backup that refers to it. Nothing in a backup changed
+// after it was made: later times count as the backup's own time (or now, if that is later than now),
+// so a file cannot make its version win over the changes you make after it.
+function planRestore(manifest) {
+  const made = Date.parse(manifest.exported);
+  const now = Number.isFinite(made) ? Math.min(made, Date.now()) : Date.now();
+  const local = {works:new Map(works.map(work => [work.id, work])), groups:new Map(groups.map(group => [group.id, group])),
+    photos, notes:new Map(notes.map(note => [note.id, note])), noteImages};
+  const lists = {works:manifest.works, groups:manifest.groups, photos:manifest.photos, notes:manifest.notes, noteImages:manifest.noteImages};
+  const TIME = {works:'changed', groups:'changed', photos:'changed', notes:'updated'};
+  for (const [type, key] of Object.entries(TIME)) lists[type].forEach(item => {
+    if (timeOf(item[key]) > now) item[key] = now;
+  });
+  const renamed = Object.fromEntries(Object.keys(lists).map(type => [type, new Map()]));
+  for (const [type, list] of Object.entries(lists)) for (const item of list) {
+    const mine = typeof item.id === 'string' ? local[type].get(item.id) : undefined;
+    const [ours, theirs] = [timeOf(mine?.added), timeOf(item.added)];
+    if (mine && ours && theirs && ours !== theirs && !renamed[type].has(item.id)) renamed[type].set(item.id, id());
+  }
+  const to = (type, key) => renamed[type].get(key) ?? key;
+  const ids = (type, list) => Array.isArray(list) ? list.map(key => to(type, key)) : list;
+  const moved = {
+    works: manifest.works.map(work => ({...work, id:to('works', work.id), session:to('groups', work.session),
+      collections:ids('groups', work.collections), photos:ids('photos', work.photos)})),
+    groups: manifest.groups.map(group => ({...group, id:to('groups', group.id), ...('cover' in group && {cover:to('photos', group.cover)})})),
+    photos: manifest.photos.map(photo => ({...photo, id:to('photos', photo.id), work:to('works', photo.work), session:to('groups', photo.session)})),
+    notes: manifest.notes.map(note => ({...note, id:to('notes', note.id),
+      ref:note.about === 'work' ? to('works', note.ref) : note.about === 'session' ? to('groups', note.ref) : note.ref,
+      text:renamed.noteImages.size ? note.text.replace(/note-image:([\w-]{1,100})/g, (match, key) => NOTE_IMAGE + to('noteImages', key)) : note.text})),
+    noteImages: manifest.noteImages.map(image => ({...image, id:to('noteImages', image.id), note:to('notes', image.note)})),
+  };
+  // Yours stays when it is newer; a note image never changes, so one you have stays too.
+  let kept = 0;
+  const plan = {};
+  for (const [type, list] of Object.entries(moved)) plan[type] = list.filter(item => {
+    const mine = typeof item.id === 'string' ? local[type].get(item.id) : undefined;
+    const stays = !!mine && (type === 'noteImages' || (timeOf(mine[TIME[type]]) ?? 0) > (timeOf(item[TIME[type]]) ?? 0));
+    if (stays && type !== 'noteImages') kept++;
+    return !stays;
+  });
+  // An artwork of yours that stays still gets the backup's photos you do not have (restoring never deletes).
+  const arriving = new Set(plan.photos.filter(photo => !photos.has(photo.id)).map(photo => photo.id));
+  for (const work of moved.works) {
+    const mine = local.works.get(work.id);
+    if (!mine || plan.works.some(item => item.id === work.id) || !Array.isArray(work.photos)) continue;
+    const extra = work.photos.filter(key => arriving.has(key) && !mine.photos.includes(key));
+    if (extra.length) plan.works.push({...mine, photos:[...mine.photos, ...extra]});
+  }
+  return {...plan, kept, clashes:Object.values(renamed).reduce((sum, map) => sum + map.size, 0)};
+}
+// Adds everything from a backup; nothing is deleted. Items in both: see planRestore.
 async function restoreArchive(file) {
   if (reading || writing) return;
   let manifest, entries;
   // A large backup takes a while to open, and one on Drive is first downloaded whole by Android:
   // say so at once instead of showing nothing until it is read.
-  progress(`Opening the backup${file.size ? ` (${formatBytes(file.size)})` : ''}… A file on Drive or another cloud is downloaded first, which can take a few minutes.`, 0, 0);
+  progress(file.folder ? `Opening the folder “${file.folder}”…`
+    : `Opening the backup${file.size ? ` (${formatBytes(file.size)})` : ''}… A file on Drive or another cloud is downloaded first, which can take a few minutes.`, 0, 0);
   try {
-    entries = await readZip(file);
-    const index = entries.get('artseen.json');
+    entries = file.folder ? file.entries : await readZip(file);
+    // A folder backup stopped while finishing may have only the new artseen.json.
+    const index = entries.get('artseen.json') || (file.folder && entries.get('artseen-new.json'));
     if (!index) throw new Error('No artseen.json');
     manifest = JSON.parse(await (await entryBlob(file, index, 'application/json')).text());
     if (!isRecord(manifest) || manifest.format !== BACKUP_FORMAT) throw new Error('Not an artseen backup');
@@ -4947,12 +5166,13 @@ async function restoreArchive(file) {
   const exported = Date.parse(manifest.exported);
   if (!confirm(`Restore the backup${Number.isFinite(exported) ? ` from ${shortDate(exported)}` : ''}? It has ${count(manifest.works.length,'artwork')}, `
     + `${count(visits,'visit')}, ${count(manifest.groups.length - visits,'collection')} and ${count(manifest.photos.length,'photo')}. `
-    + 'Anything not in the backup stays; items that are in both are replaced by the backup’s version.')) return;
+    + 'Anything not in the backup stays; of items in both, the newer version stays.')) return;
   writing = true;
   cancelled = false;
   let missing = 0;
   try {
-    const list = manifest.photos;
+    const plan = planRestore(manifest);
+    const list = plan.photos;
     for (let i = 0; i < list.length; i += 20) {
       if (cancelled) throw new Error('cancelled');
       progress(`Restoring photo ${Math.min(i + 20, list.length)} of ${list.length}…`, i, list.length);
@@ -4967,10 +5187,10 @@ async function restoreArchive(file) {
         if (photo) batch.push(photo);
         else missing++;
       }
-      await commit(['photos'], tx => batch.forEach(photo => tx.objectStore('photos').put(photo)));
+      await commit(['photos'], tx => batch.forEach(photo => tx.objectStore('photos').put(photo)), 'restore');
     }
     // Backups made before notes existed have none.
-    const images = manifest.noteImages || [];
+    const images = plan.noteImages;
     for (let i = 0; i < images.length; i += 20) {
       if (cancelled) throw new Error('cancelled');
       progress(`Restoring note image ${Math.min(i + 20, images.length)} of ${images.length}…`, i, images.length);
@@ -4982,20 +5202,22 @@ async function restoreArchive(file) {
         if (image) batch.push(image);
         else missing++;
       }
-      await commit(['noteImages'], tx => batch.forEach(image => tx.objectStore('noteImages').put(image)));
+      await commit(['noteImages'], tx => batch.forEach(image => tx.objectStore('noteImages').put(image)), 'restore');
     }
     await commit(['works','groups','settings','notes'], tx => {
-      manifest.works.forEach(work => tx.objectStore('works').put(work));
-      manifest.groups.forEach(group => tx.objectStore('groups').put(group));
-      (manifest.notes || []).forEach(note => tx.objectStore('notes').put(note));
+      plan.works.forEach(work => tx.objectStore('works').put(work));
+      plan.groups.forEach(group => tx.objectStore('groups').put(group));
+      plan.notes.forEach(note => tx.objectStore('notes').put(note));
       (manifest.settings || []).filter(item => item.id === 'dismissed-visits').forEach(item => {
         const keys = [...new Set([...dismissed, ...(Array.isArray(item.keys) ? item.keys.filter(key => typeof key === 'string') : [])])];
         tx.objectStore('settings').put({id:'dismissed-visits',keys});
       });
-    });
+    }, 'restore');
     await loadArchive();
     navigate('archive');
-    status(`Restored ${count(manifest.works.length,'artwork')} and ${count(manifest.photos.length - missing,'photo')}`
+    status(`Restored ${count(plan.works.length,'artwork')} and ${count(plan.photos.length - missing,'photo')}`
+      + (plan.kept ? `; kept ${count(plan.kept,'newer item')} from this phone` : '')
+      + (plan.clashes ? `; ${count(plan.clashes,'item')} with an id already in use added as new` : '')
       + (missing ? `; ${count(missing,'photo')} missing from the file` : ''));
   } catch (failure) {
     console.error(failure);
@@ -5009,7 +5231,8 @@ async function restoreArchive(file) {
 }
 function updateStorageNote() {
   byId('storage-note').textContent = `Stored only on this device. Last backup: ${lastBackup ? shortDate(lastBackup) : 'never'}`
-    + (lastBackup && lastChange > lastBackup ? ' (changes since).' : '.');
+    + (lastBackup && lastChange > lastBackup ? ' (changes since)' : '')
+    + (lastBackup && lastBackupFolder ? `, to the folder “${lastBackupFolder}” on this phone; copy it off the phone too.` : '.');
 }
 // After a month without a backup (and with some artworks to lose), the archive reminds you.
 // It appears only when something changed since the last backup: after a week, or after a day
@@ -5036,11 +5259,35 @@ function backupReminder() {
     ? `Your archive has never been backed up: ${count(due.own,'artwork')} and ${count(due.ownPhotos,'photo')} are only on this phone.`
     : fresh.length ? `${fresh.join(' and ')} since your last backup on ${escapeHtml(shortDate(lastBackup))}.`
     : `You’ve made changes since your last backup on ${escapeHtml(shortDate(lastBackup))}.`;
+  // With a backup folder, one tap backs up there; Export archive still offers the other ways.
+  const button = knownFolder ? `<button class="primary" data-action="backup-now">${icon('folder')}Back up to “${escapeHtml(knownFolder)}”</button>
+    <button data-action="export">Other ways…</button>` : '<button class="primary" data-action="export">Export archive</button>';
   return `<div class="suggestions"><div class="suggestion"><p>${text} Photos here may be the only copy.</p>
-    <button class="primary" data-action="export">Export archive</button><button data-action="later">Later</button></div></div>`;
+    ${button}<button data-action="later">Later</button></div></div>`;
+}
+// A new install, with only the examples and nothing of yours yet, offers to restore a backup first.
+let restoreOfferDismissed = false;
+const SAMPLE_GROUPS = ['sample-collection', 'sample-session'];
+function restoreOffer() {
+  const samples = new Set(works.filter(work => work.sample).map(work => work.id));
+  if (restoreOfferDismissed || lastBackup || works.some(work => !work.sample)
+    || groups.some(group => !SAMPLE_GROUPS.includes(group.id)) || [...photos.values()].some(photo => !samples.has(photo.work))) return '';
+  return `<div class="suggestions"><div class="suggestion"><p>New phone, or reinstalled artseen? Restore your archive from a backup file or folder before adding anything.</p>
+    <button class="primary" data-action="restore">Restore from backup</button><button data-action="no-restore">Not now</button></div></div>`;
 }
 byId('export').onclick = () => exportArchive();
-byId('restore').onclick = () => {if (!reading && !writing) byId('restore-file').click();};
+byId('restore').onclick = () => {
+  if (reading || writing) return;
+  if (folderSupported()) byId('restore-menu').showModal();
+  else byId('restore-file').click();
+};
+byId('restore-options').onclick = event => {
+  const from = event.target.closest('[data-restore-from]')?.dataset.restoreFrom;
+  if (!from) return;
+  byId('restore-menu').close();
+  if (from === 'folder') restoreFromFolder();
+  else byId('restore-file').click();
+};
 byId('restore-file').onchange = event => {
   const [file] = event.target.files;
   event.target.value = '';
@@ -5180,7 +5427,7 @@ field(artForm,'session').onchange = () => {
   renderPhotos();
 };
 for (const type of ['input','change']) field(artForm,'placeName').addEventListener(type, renderNewVisit);
-for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,noteDialog,byId('photo-dialog'),byId('map-dialog'),editDialog]) {
+for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,byId('restore-menu'),noteDialog,byId('photo-dialog'),byId('map-dialog'),editDialog]) {
   dialog.querySelector('.close').onclick = () => dialog.close();
   dialog.addEventListener('cancel',event => {if (reading || writing) event.preventDefault();});
 }
@@ -5369,6 +5616,13 @@ byId('main').onclick = event => {
   if (action === 'split') splitSelected();
   if (action === 'locate') locateOnMap(button);
   if (action === 'export') exportArchive();
+  if (action === 'backup-now') backupToFolder();
+  if (action === 'restore') byId('restore').click();
+  if (action === 'no-restore') {
+    restoreOfferDismissed = true;
+    render();
+    commit(['settings'], tx => tx.objectStore('settings').put({id:'restore-offer',dismissed:true}), false).catch(console.error);
+  }
   if (action === 'later') {
     backupSnoozed = Date.now() + SNOOZE_MS;
     render();
@@ -5431,9 +5685,11 @@ byId('main').oninput = event => {
 };
 async function loadArchive() {
   let stored, hidden, backup, change, snooze, images;
-  [works,groups,stored,hidden,backup,change,snooze,notes,images] = await Promise.all([read('works'),read('groups'),read('photos'),
+  let offer;
+  [works,groups,stored,hidden,backup,change,snooze,notes,images,offer] = await Promise.all([read('works'),read('groups'),read('photos'),
     read('settings','dismissed-visits'),read('settings','last-backup'),
-    read('settings','last-change'),read('settings','backup-snooze'),read('notes'),read('noteImages')]);
+    read('settings','last-change'),read('settings','backup-snooze'),read('notes'),read('noteImages'),read('settings','restore-offer')]);
+  restoreOfferDismissed = offer?.dismissed === true;
   works = cleanList(works, cleanWork);
   groups = cleanList(groups, cleanGroup);
   notes = cleanList(notes, cleanNote);
@@ -5445,6 +5701,7 @@ async function loadArchive() {
   dismissed = new Set(Array.isArray(hidden?.keys) ? hidden.keys.filter(key => typeof key === 'string') : []);
   photos = new Map(stored.map(photo => [photo.id, photo]));
   lastBackup = backup?.time || 0;
+  lastBackupFolder = typeof backup?.folder === 'string' ? backup.folder : '';
   updateStorageNote();
 }
 async function start() {
@@ -5455,6 +5712,7 @@ async function start() {
     await loadArchive();
     // Ask the browser engine not to clear the archive when the phone runs low on space.
     navigator.storage?.persist?.().catch(() => {});
+    backupFolderName();
     render();
     byId('capture').disabled = false;
     globalThis.artseenShared();

@@ -306,6 +306,8 @@ button:hover{background:var(--tonal-hover)}
 .tools .select-toggle[aria-pressed="true"]:hover{background:#1239a3}
 .sheet-options button:not(.primary){background:var(--white);border-color:var(--line)}
 .sheet-options button:not(.primary):hover{background:var(--tonal)}
+/* "Change backup folder…" under the folder option: a plain link, not another option. */
+.sheet-options button.link,.sheet-options button.link:hover{display:block;justify-self:start;background:none;border:0;padding:2px 14px;min-height:0;margin-top:-4px}
 .sheet-options button:has(> .icon){display:grid;grid-template-columns:22px 1fr;column-gap:14px;justify-content:stretch;align-items:center}
 .sheet-options button > .icon{width:22px;height:22px}
 .sheet-options button:has(> .subtle) > .icon{grid-row:span 2}
@@ -532,6 +534,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6.5 2.5v15h15M2.5 6.5h15v15"/></symbol>
 <symbol id="i-rotate-left" viewBox="0 0 24 24"><path d="M4 4.5v5h5"/><path d="M5.6 15a7.5 7.5 0 1 0 1.3-8.2L4 9.5"/></symbol>
 <symbol id="i-rotate-right" viewBox="0 0 24 24"><g transform="matrix(-1 0 0 1 24 0)"><path d="M4 4.5v5h5"/><path d="M5.6 15a7.5 7.5 0 1 0 1.3-8.2L4 9.5"/></g></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.3a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/></symbol>
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
 <symbol id="i-visits" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8.5 3v4M15.5 3v4"/></symbol>
 <symbol id="i-visit-add" viewBox="0 0 24 24"><path d="M20.5 12V7a2 2 0 0 0-2-2h-13a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H12M3.5 10h17M8.5 3v4M15.5 3v4M18 15v6M15 18h6"/></symbol>
@@ -636,8 +639,18 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <div class="dialog-head"><h2 id="export-heading">Export archive</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
 <div class="sheet-options" id="export-options">
 <p class="subtle" id="export-size"></p>
-<button type="button" class="primary" data-export-to="share"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg><span>Share to an app…</span><span class="subtle">Send the backup to Google Drive, Nextcloud, email and so on</span></button>
+<button type="button" class="primary" data-export-to="folder" id="export-folder" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-folder"/></svg><span id="export-folder-title">Back up to a folder…</span><span class="subtle" id="export-folder-note"></span></button>
+<button type="button" class="link" data-export-to="change-folder" id="export-folder-change" hidden>Change backup folder…</button>
+<button type="button" data-export-to="share"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg><span>Share to an app…</span><span class="subtle">Send the backup to Google Drive, Nextcloud, email and so on</span></button>
 <button type="button" data-export-to="file"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file"/></svg><span>Save as a file…</span><span class="subtle">Choose a folder, such as Downloads or a Drive folder</span></button>
+</div>
+</dialog>
+<dialog id="restore-menu" class="sheet" aria-labelledby="restore-heading">
+<div class="dialog-head"><h2 id="restore-heading">Restore from backup</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+<div class="sheet-options" id="restore-options">
+<p class="subtle">Adds the backup’s artworks and photos; nothing is deleted, and of items in both the newer version stays.</p>
+<button type="button" data-restore-from="file"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file"/></svg><span>From a backup file…</span><span class="subtle">A ZIP saved with Export archive, from Downloads, Drive and so on</span></button>
+<button type="button" data-restore-from="folder"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-folder"/></svg><span>From a backup folder…</span><span class="subtle">A folder made with Back up to a folder, here or on a USB stick</span></button>
 </div>
 </dialog>
 <dialog id="visit-picker" class="sheet" aria-labelledby="picker-heading">
