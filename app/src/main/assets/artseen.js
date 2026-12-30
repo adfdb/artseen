@@ -4420,6 +4420,21 @@ function openNote(existing, {work, visit} = {}) {
   error(byId('note-error'));
   noteDialog.showModal();
 }
+// A reply copied from ChatGPT starts with how long it took ("Worked for 16s", "Thought for 1m 5s"):
+// not part of the note, so those first lines go.
+const TOOK = String.raw`(?:\d+\s*(?:h|hrs?|hours?|m|mins?|minutes?|s|secs?|seconds?)\s*){1,3}|a\s+(?:few\s+|couple\s+of\s+)?(?:seconds?|minutes?)`;
+const WORKED_FOR = new RegExp(String.raw`^\s*(?:Worked|Thought|Reasoned|Analy[sz]ed|Researched)\s+for\s+(?:${TOOK})\s*$`, 'i');
+function withoutWorkedFor(text) {
+  const lines = text.split('\n');
+  let start = 0, found = false;
+  // Only the first few lines, and each looked at only if short.
+  for (; start < Math.min(lines.length, 6); start++) {
+    const line = lines[start];
+    if (line.length <= 60 && WORKED_FOR.test(line)) found = true;
+    else if (line.trim()) break;
+  }
+  return found ? lines.slice(start).join('\n') : text;
+}
 function insertNoteText(text) {
   const area = field(noteForm,'text');
   const start = area.selectionStart ?? area.value.length, end = area.selectionEnd ?? start;
@@ -4435,9 +4450,17 @@ byId('note-paste').onclick = async () => {
     byId('note-status').textContent = 'Nothing to paste. Copy the reply first, or long-press the box and choose Paste.';
     return;
   }
-  insertNoteText(text);
+  insertNoteText(withoutWorkedFor(text));
   byId('note-status').textContent = '';
 };
+// Pasting from the long-press menu or the keyboard: the same clean-up as the Paste button.
+field(noteForm,'text').addEventListener('paste', event => {
+  const text = event.clipboardData?.getData('text/plain') || '';
+  const cleaned = withoutWorkedFor(text);
+  if (cleaned === text) return;
+  event.preventDefault();
+  insertNoteText(cleaned);
+});
 byId('note-images').onclick = () => byId('note-files').click();
 byId('note-files').onchange = async event => {
   const files = [...event.target.files];
@@ -4453,7 +4476,9 @@ byId('note-files').onchange = async event => {
 };
 noteForm.addEventListener('submit', event => {
   event.preventDefault();
-  const text = field(noteForm,'text').value.trim();
+  // A new note loses the ChatGPT header however it got in (a keyboard's clipboard pastes without a paste event).
+  const typed = field(noteForm,'text').value;
+  const text = (notes.some(note => note.id === noteDraft.id) ? typed : withoutWorkedFor(typed)).trim();
   if (!text) {
     error(byId('note-error'),'Paste or write something first.');
     return;
