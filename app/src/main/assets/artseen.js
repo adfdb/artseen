@@ -1497,8 +1497,10 @@ function intake(session) {
     <summary><h3>Photos to sort · ${total}</h3></summary>
     ${total ? `
     ${labelling ? `<p class="subtle" aria-live="polite">Reading labels ${labelling.done} of ${labelling.total}…</p>`
-      : `<p class="subtle">Grouped into ${count(batches.length,'artwork')} by when you took them. Tap photos to select them: move them into a new group, mark the label photos so their text becomes the title, or delete them.</p>`}
-    ${chosen.length ? `<div class="row"><button class="primary" data-action="split" ${busy}>Make new group</button>
+      : `<p class="subtle">Grouped into ${count(batches.length,'artwork')} by when you took them. Tap photos to select them: make them an artwork or add them to one, move them into a new group, mark the label photos so their text becomes the title, or delete them.</p>`}
+    ${chosen.length ? `<div class="row"><button class="primary" data-action="new-from-selected" ${busy}>New artwork</button>
+      <button data-action="add-to-artwork" ${busy}>Add to artwork…</button>
+      <button data-action="split" ${busy}>Make new group</button>
       <button data-action="label" ${busy}>${allLabels ? 'Not a label' : 'Mark as label'}</button>
       <button data-action="delete-photos" ${busy}>Delete</button>
       <button data-action="clear">Clear selection · ${chosen.length}</button></div>`
@@ -1962,7 +1964,8 @@ function openArt(existing, chosen = []) {
   const active = groupById(scope);
   const session = active?.type === 'session' ? active : null;
   // A new artwork added inside a collection joins it; inside Liked, it is liked.
-  artDraft = existing ? {...existing,photos:workPhotos(existing).map(photo => ({...photo}))} : {
+  // Photos chosen for an existing artwork (Add to artwork…) join its own, after them.
+  artDraft = existing ? {...existing,photos:[...workPhotos(existing), ...chosen.filter(photo => !existing.photos.includes(photo.id))].map(photo => ({...photo}))} : {
     id:id(),added:Date.now(),collections:active?.type === 'collection' && !active.builtin ? [active.id] : [],...(active === LIKED && {liked:true}),
     session:session?.id || '',photos:chosen.map((photo,index) => ({...photo,kind:photo.kind || 'art'})),
     autoVisit:!session
@@ -1993,7 +1996,8 @@ function openArt(existing, chosen = []) {
   field(artForm,'artist').disabled = !!artDraft.artistUnknown;
 
   field(artForm,'placeName').value = existing?.place?.name || '';
-  if (!existing) artDraft.photos.filter(photo => photo.kind === 'label' && photo.text).forEach(photo => addText(photo.text));
+  (existing ? artDraft.photos.filter(photo => chosen.some(item => item.id === photo.id)) : artDraft.photos)
+    .filter(photo => photo.kind === 'label' && photo.text).forEach(photo => addText(photo.text));
   const sessions = groups.filter(group => group.type === 'session')
     .sort((a,b) => (b.date || '').localeCompare(a.date || '') || a.name.localeCompare(b.name));
   field(artForm,'session').replaceChildren(new Option('No gallery visit',''),new Option('＋ New visit',NEW_VISIT),
@@ -2348,6 +2352,32 @@ function pickVisit({title, exclude = '', date = '', spot, allowNew = true, allow
   if (!choices.length && !allowNew && !allowNone) byId('picker-options').innerHTML = '<p class="subtle">There is no other visit yet.</p>';
   visitPicker.showModal();
   return new Promise(resolve => {pickerResolve = resolve;});
+}
+// Add to artwork…: this visit's artworks first; "Show all artworks" lists every other one too.
+async function pickArtwork(chosen, session) {
+  const card = work => {
+    const cover = coverOf(workPhotos(work));
+    return `<button type="button" class="visit-choice" data-pick-visit="${escapeHtml(work.id)}">
+      ${cover ? `<img alt="" ${thumbSrc(cover)}>` : '<span class="no-cover"></span>'}
+      <span><strong>${escapeHtml(work.title || 'Untitled')}</strong></span>
+      <span class="subtle">${[artistOf(work), work.year, count(work.photos.length,'photo')].filter(Boolean).map(escapeHtml).join(' · ')}</span></button>`;
+  };
+  const byLatest = (a, b) => workTime(b) - workTime(a);
+  const here = works.filter(work => work.session === session).sort(byLatest);
+  for (let all = !here.length; ;) {
+    const others = all ? works.filter(work => work.session !== session).sort(byLatest) : [];
+    byId('picker-heading').textContent = `Add ${count(chosen.length,'photo')} to which artwork?`;
+    byId('picker-options').innerHTML = (here.length ? '<p class="subtle sheet-where">In this visit</p>' + here.map(card).join('') : '')
+      + (all ? (others.length ? '<p class="subtle sheet-where">Other artworks</p>' + others.map(card).join('')
+        : here.length ? '' : '<p class="subtle">There are no artworks yet: use New artwork instead.</p>')
+        : '<button type="button" data-pick-visit="all">Show all artworks</button>');
+    visitPicker.showModal();
+    const value = await new Promise(resolve => {pickerResolve = resolve;});
+    if (value !== 'all') return works.find(work => work.id === value) || null;
+    all = true;
+    // The closed picker's close event comes after this; reopen once it has passed.
+    await new Promise(resolve => setTimeout(resolve));
+  }
 }
 function finishPick(value) {
   const resolve = pickerResolve;
@@ -5642,7 +5672,20 @@ byId('main').onclick = event => {
     refreshIntake();
   }
   if (action === 'delete-photos') deleteSelected();
+  if (action === 'new-from-selected' || action === 'add-to-artwork') useSelected(action === 'add-to-artwork');
 };
+// The selected photos to sort, in the order taken (labels after the art), as a new artwork or added to one.
+async function useSelected(toExisting) {
+  if (reading || writing || labelling) return;
+  const chosen = selected.map(key => photos.get(key)).filter(Boolean).sort(byTime);
+  if (!chosen.length) return;
+  const ordered = [...chosen.filter(photo => photo.kind !== 'label'), ...chosen.filter(photo => photo.kind === 'label')];
+  const work = toExisting ? await pickArtwork(ordered, scope) : null;
+  if (toExisting && !work) return;
+  selected = [];
+  refreshIntake();
+  openArt(work, ordered);
+}
 byId('main').addEventListener('toggle', event => {
   if (event.target.id === 'intake') intakeOpen = event.target.open;
 }, true);
