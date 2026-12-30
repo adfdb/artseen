@@ -918,11 +918,13 @@ function passesFilters(work) {
   if (filters.details && work.title && (work.artist || work.artistUnknown)) return false;
   if (filters.noPlace && placeOf(work)?.spot) return false;
   if (filters.noYear && work.year) return false;
-  if (filters.collection && !work.collections.includes(filters.collection)) return false;
+  if (filters.collection && !inGroup(work, groupById(filters.collection) || {})) return false;
   return true;
 }
 function filterBar() {
   const collections = groups.filter(group => group.type === 'collection').sort((a, b) => a.name.localeCompare(b.name));
+  // Liked comes first, as on the Collections page (it is listed only beside collections of your own).
+  if (collections.length) collections.unshift(LIKED);
   if (filters.collection && !collections.some(group => group.id === filters.collection)) filters.collection = '';
   return `<div class="filters" id="filters" role="group" aria-label="Filters">
     ${FILTERS.map(([key, label]) => `<button type="button" data-filter="${key}" aria-pressed="${filters[key]}">${label}</button>`).join('')}
@@ -2006,9 +2008,11 @@ function openArt(existing, chosen = []) {
   field(artForm,'session').replaceChildren(new Option('No gallery visit',''),new Option('＋ New visit',NEW_VISIT),
     ...sessions.map(group => new Option(group.date ? `${group.name} · ${dayDate(group.date)}` : group.name,group.id)));
   field(artForm,'session').value = artDraft.session;
-  const collections = groups.filter(group => group.type === 'collection');
-  byId('collection-field').hidden = !collections.length;
-  byId('collection-options').innerHTML = collections.map(group => `<label class="check">
+  // Liked first, as on the Collections page; ticking it is the same as the heart.
+  const collections = groups.filter(group => group.type === 'collection').sort((a, b) => a.name.localeCompare(b.name));
+  byId('collection-field').hidden = false;
+  byId('collection-options').innerHTML = `<label class="check"><input type="checkbox" name="liked" ${artDraft.liked ? 'checked' : ''}>
+    ${LIKED.name}</label>` + collections.map(group => `<label class="check">
     <input type="checkbox" name="collections" value="${escapeHtml(group.id)}" ${artDraft.collections.includes(group.id) ? 'checked' : ''}>
     ${escapeHtml(group.name)}</label>`).join('');
   byId('art-heading').textContent = existing ? 'Edit artwork' : 'Add artwork';
@@ -2171,6 +2175,7 @@ artForm.addEventListener('submit', event => {
     description:data.get('description').trim(),
     artist:artistUnknown ? '' : (field(artForm,'artist').value.trim()),artistUnknown,
     session:data.get('session'),collections:data.getAll('collections'),photos:draft.map(photo => photo.id)};
+  item.liked = data.get('liked') === 'on';
   delete item.locating;
   delete item.autoVisit;
   const placeName = data.get('placeName').trim();
