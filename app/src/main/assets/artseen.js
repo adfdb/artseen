@@ -5400,7 +5400,7 @@ function refreshFilters() {
 byId('main').addEventListener('click', event => {
   const key = event.target.closest('[data-filter]')?.dataset.filter;
   if (!key) return;
-  if (key === 'clear') Object.assign(filters, {loose:false,details:false,noPlace:false,noYear:false,collection:''});
+  if (key === 'clear') Object.assign(filters, {liked:false,loose:false,details:false,noPlace:false,noYear:false,collection:''});
   else filters[key] = !filters[key];
   refreshFilters();
 });
