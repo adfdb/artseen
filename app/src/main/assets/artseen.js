@@ -851,9 +851,10 @@ const workBytes = work => workPhotos(work).reduce((sum, photo) => sum + (photo.b
 // The average photo: several small photos stay apart from one large one.
 const photoBytes = work => workBytes(work) / (workPhotos(work).length || 1);
 const bySize = () => sortBy === 'size' || sortBy === 'photosize';
-// "11 MB", or by size per photo "3.9 MB each" when there are several.
-const sizeText = (work, list = workPhotos(work)) => sortBy === 'photosize' && list.length > 1
-  ? `${formatBytes(photoBytes(work))} each` : formatBytes(workBytes(work));
+// "11 MB", or by size per photo "3 × 3.9 MB" (how many, and their average) when there are several.
+const perPhoto = list => sortBy === 'photosize' && list.length > 1;
+const sizeText = (work, list = workPhotos(work)) => perPhoto(list)
+  ? `${list.length} × ${formatBytes(photoBytes(work))}` : formatBytes(workBytes(work));
 // The cover is the photo you starred; before you choose, the first photo that is not a label.
 const coverOf = list => list.find(photo => photo.cover) || list.find(photo => photo.kind === 'art') || list[0];
 const located = list => list.find(photo => photo.kind === 'art' && hasPlace(photo)) || list.find(hasPlace);
@@ -896,7 +897,7 @@ function workCard(work) {
     ${compact ? `aria-label="${escapeHtml(name)}" title="${escapeHtml(name)}"` : ''}
     ${selecting ? `aria-pressed="${marked.has(work.id)}"` : ''}>
     <span class="cover"><span class="tick" aria-hidden="true"></span>${work.liked ? `<span class="liked-mark" aria-hidden="true">${icon('heart')}</span>` : ''}${photo ? `<img alt="" loading="lazy" ${thumbSrc(photo)}>` : `<span class="subtle">${compact ? escapeHtml(work.title || 'Untitled') : 'No photo'}</span>`}
-    ${bySize() && list.length && !sizeInInfo ? `<span class="count">${sizeText(work, list)}${list.length > 1 ? ` · ${count(list.length,'photo')}` : ''}</span>`
+    ${bySize() && list.length && !sizeInInfo ? `<span class="count">${sizeText(work, list)}${list.length > 1 && !perPhoto(list) ? ` · ${count(list.length,'photo')}` : ''}</span>`
       : list.length > 1 ? `<span class="count">${count(list.length,'photo')}</span>` : ''}</span>
     <strong>${escapeHtml(work.title || 'Untitled')}</strong>
     ${made ? `<span class="artist">${escapeHtml(made)}</span>` : ''}
