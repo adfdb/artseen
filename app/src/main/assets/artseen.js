@@ -4294,14 +4294,26 @@ function noteTitle(note) {
 }
 // ---- Showing notes: folded cards in the artwork view and on a visit's page.
 const openNotes = new Set(), noteProgress = new Map();
+// When a note's first line stands on its own (a heading, or a line followed by a blank line or nothing),
+// the open card keeps it as the title and the body starts after it; otherwise the open card hides the
+// title, since the body begins with that same line.
+function noteParts(note) {
+  const lines = note.text.split('\n'), first = lines.findIndex(line => line.trim());
+  const line = first < 0 ? '' : lines[first];
+  // Not a list item, quote, code fence or image line, and short enough that the title shows all of it.
+  const alone = first >= 0 && !imagePattern().test(line) && !/^\s*([-*+>]|\d+[.)])\s|^\s*```/.test(line)
+    && (/^\s*#{1,6}\s/.test(line) || !lines[first + 1]?.trim()) && noteTitle(note).length <= 88;
+  return alone ? {rest:lines.slice(first + 1).join('\n'), keepTitle:true} : {rest:note.text, keepTitle:false};
+}
 function noteCard(note, about = '') {
+  const {rest, keepTitle} = noteParts(note);
   const saved = savedImageIds(note.text).length, waiting = remoteImages(note.text).length;
   const busy = noteProgress.get(note.id);
   const details = [about, shortDate(note.added), saved && count(saved,'image'),
     busy ? `saving images ${busy.done} of ${busy.total}…` : waiting && `${count(waiting,'image')} not saved yet`];
-  return `<details class="note" data-note="${escapeHtml(note.id)}" ${openNotes.has(note.id) ? 'open' : ''}>
+  return `<details class="note${keepTitle ? '' : ' note-untitled'}" data-note="${escapeHtml(note.id)}" ${openNotes.has(note.id) ? 'open' : ''}>
     <summary><strong>${escapeHtml(noteTitle(note))}</strong><span class="subtle">${details.filter(Boolean).map(escapeHtml).join(' · ')}</span></summary>
-    <div class="note-body">${renderMarkdown(note.text)}</div>
+    ${rest.trim() ? `<div class="note-body">${renderMarkdown(rest)}</div>` : ''}
     <div class="row"><button type="button" data-note-fold="1">Fold ▴</button>
       ${waiting && !busy ? `<button type="button" data-note-fetch="${escapeHtml(note.id)}">Download images</button>` : ''}
       <button type="button" data-note-edit="${escapeHtml(note.id)}">Edit</button></div></details>`;
