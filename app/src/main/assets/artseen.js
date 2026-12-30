@@ -145,7 +145,8 @@ const strip = place => hasPlace(place)
 // Artist as shown: a name, "Unknown artist", or nothing when not filled in yet.
 const artistOf = work => work.artistUnknown ? 'Unknown artist' : work.artist || '';
 // Life dates on a label: "b. 1975", "born 1975", "*1975", "(1932–2019)", "1932 - 2019".
-const LIFE_DATES = /\(?\s*(?:b\.|born|geb\.|nar\.|\*)\s*\d{4}\s*\)?|\(?\b1[5-9]\d\d\s*[–—-]\s*(?:(?:1[5-9]|20)\d\d)?\s*\)?/i;
+// Life dates are full years ("1853–1890", "b. 1975", "1975–"); "1890–95" is when a work was made.
+const LIFE_DATES = /\(?\s*(?:b\.|born|geb\.|nar\.|\*)\s*\d{4}\s*\)?|\(?\b1[5-9]\d\d\s*[–—-]\s*(?:(?:1[5-9]|20)\d\d)?(?!\s*\d)\s*\)?/i;
 // "Untitled" in a few languages is a title, never a name.
 const UNTITLED = /^(?:untitled|bez názvu|ohne titel|sans titre|senza titolo|sin título|zonder titel)$/i;
 const NAME_PARTICLES = /^(?:van|von|der|den|de|da|di|du|la|le|del|y|and|&)$/i;
@@ -231,8 +232,85 @@ function guessLabel(text) {
   if (guess.title) guess.title = fixTitle(guess.title);
   return guess;
 }
-// Reads artist and title from label text: a name with life dates, or a name on the first line.
+// A year as written stays short: "c. 1890–95", "early 1960s".
+const MAX_YEAR_LENGTH = 40;
+// When an artwork was made, as labels give it: "1889", "c. 1660", "ca. 1890–95", "1960s", "2019-2021".
+const MADE = String.raw`(?:(?:c\.|ca\.|circa|about)\s*)?\b(?:1\d{3}|20\d\d)(?:s\b|\s*[–—/-]\s*(?:\d{4}|\d{2})\b)?`;
+const MADE_AT_END = new RegExp(String.raw`,\s*(${MADE})\s*$`, 'i');
+// A line that starts with the year: "2024", "2024.", "2024, acrylic on linen", "c. 1660. Oil on panel" (not "1987.12" or "2024 x 30 cm").
+const MADE_AT_START = new RegExp(String.raw`^(${MADE})\s*(?:$|[,.;](?:\s|$))`, 'i');
+// The first year in it, for sorting: "c. 1660" → 1660, "1960s" → 1960.
+const yearNumber = text => Number(/\b(1\d{3}|20\d\d)/.exec(text || '')?.[1]) || null;
+// The year as found, tidied: "CA. 1890-95" → "ca. 1890–95". Years after next year are misreadings.
+function madeText(found) {
+  if (!found || yearNumber(found) > new Date().getFullYear() + 1) return '';
+  return found.replace(/\s+/g, ' ').replace(/^(?:c|ca|circa|about)\b/i, word => word.toLowerCase())
+    .replace(/(\d)\s*[—/-]\s*(\d)/, '$1–$2');
+}
+// Year of the artwork on a label: at the end of the title line, or starting the line after it.
+// Life dates ("b. 1975", "1853–1890" beside the name) are the artist's, so lines with them are skipped.
+// Gives the year and where it is: {year, line, start} (start: at the start of its line, not the end).
+// Otherwise, as an educated guess, the first of the first six lines that starts with a year standing
+// alone or before punctuation ("2020" above "120 x 100 cm", "2020, mixed technique"), unless it is
+// life dates ("1853–1890", "1975–").
+const ARTIST_DATES = /\b(?:b\.|born|geb\.|nar\.)|\*\s*\d/i;
+function yearFrom(lines, title) {
+  const line = lines[title] || '', next = lines[title + 1] || '';
+  const end = madeText(MADE_AT_END.exec(line)?.[1]);
+  if (end) return {year:end,line:title,start:false};
+  const year = line && !ARTIST_DATES.test(next) && madeText(MADE_AT_START.exec(next)?.[1]);
+  if (year) return {year,line:title + 1,start:true};
+  for (const [index, text] of lines.slice(0, 6).entries()) {
+    if (ARTIST_DATES.test(text) || LIFE_DATES.test(text)) continue;
+    const guess = madeText(MADE_AT_START.exec(text)?.[1]);
+    if (guess) return {year:guess,line:index,start:true};
+  }
+  return null;
+}
+// The year and what goes with it at the start of a line: "2024, " in "2024, acrylic on linen".
+const MADE_LEAD = new RegExp(String.raw`^(\s*)(${MADE})\s*(?:$|[,.;]\s*)`, 'i');
+// Takes the year made out of label text for the Year field: [year, the text without it]. "Soft
+// architecture, 2024" loses ", 2024"; "2024, acrylic on linen" becomes "Acrylic on linen"; a line
+// with only the year goes. Only the first six lines are read (a label's artist, dates, title, year),
+// cut short, as a description may be long. Without a year, or if it cannot be cut out cleanly, [''] or [year, text].
+function takeYear(text) {
+  const lines = String(text || '').split('\n');
+  const filled = lines.map((line, index) => index).filter(index => lines[index].trim()).slice(0, 6);
+  const head = filled.map(index => lines[index].trim().slice(0, 200));
+  const {titleLine} = readNames(head.join('\n'));
+  const found = titleLine === undefined ? null : yearFrom(head, titleLine);
+  if (!found) return [''];
+  const index = filled[found.line], line = lines[index];
+  const lead = found.start && MADE_LEAD.exec(line);
+  const cut = found.start
+    ? lead && madeText(lead[2]) === found.year && lead[1] + upperFirst(line.slice(lead[0].length))
+    : madeText(MADE_AT_END.exec(line)?.[1]) === found.year && line.replace(MADE_AT_END, '');
+  if (cut === false || cut === null || cut === undefined) return [found.year, String(text)];
+  if (cut.trim()) lines[index] = cut;
+  else lines.splice(index, 1);
+  return [found.year, lines.join('\n')];
+}
+// The same in a description, where labels and notes are blocks with an empty line between them:
+// the first block that reads as a label with a year.
+function takeYearInText(text) {
+  const parts = String(text || '').split(/(\n\s*\n)/);
+  for (let i = 0; i < parts.length; i += 2) {
+    const [year, rest] = takeYear(parts[i]);
+    if (!year) continue;
+    parts[i] = rest;
+    return [year, parts.join('')];
+  }
+  return [''];
+}
+// Reads artist, title and year from label text: a name with life dates, or a name on the first line.
 function readLabel(text) {
+  const guess = readNames(text);
+  const lines = String(text || '').split('\n').map(line => line.trim()).filter(Boolean);
+  const found = guess.titleLine === undefined ? null : yearFrom(lines, guess.titleLine);
+  delete guess.titleLine;
+  return found ? {...guess, year:found.year} : guess;
+}
+function readNames(text) {
   const lines = String(text || '').split('\n').map(line => line.trim()).filter(Boolean);
   const clean = line => line.replace(/\([^)]*\)/g, '').replace(LIFE_DATES, '').replace(/[\s,;:–—-]+$/, '').trim();
   const nameLike = line => {
@@ -240,18 +318,19 @@ function readLabel(text) {
     return !!name && !/\d/.test(name) && words.length <= 5 && !UNTITLED.test(name)
       && words.every(word => /^\p{Lu}[\p{L}'’.-]*$/u.test(word) || NAME_PARTICLES.test(word));
   };
-  const titleFrom = line => line ? line.replace(/,\s*(?:c\.\s*)?\d{4}(?:\s*[–-]\s*\d{2,4})?\s*$/, '').trim() : '';
+  const titleFrom = line => line ? line.replace(MADE_AT_END, '').trim() : '';
   for (let i = 0; i < Math.min(lines.length, 4); i++) {
     if (!LIFE_DATES.test(lines[i])) continue;
     // "Mira Vale" above "Czech, b. 1975": a single word or a list beside the dates is where the
     // artist is from, so the name is the line above.
     const rest = clean(lines[i]);
     const origin = !rest || !/\s/.test(rest) || rest.includes(',');
-    if (i > 0 && origin && nameLike(lines[i - 1])) return {artist:clean(lines[i - 1]),title:titleFrom(lines[i + 1])};
-    if (nameLike(lines[i])) return {artist:rest,title:titleFrom(lines[i + 1])};
+    if (i > 0 && origin && nameLike(lines[i - 1])) return {artist:clean(lines[i - 1]),title:titleFrom(lines[i + 1]),titleLine:i + 1};
+    if (nameLike(lines[i])) return {artist:rest,title:titleFrom(lines[i + 1]),titleLine:i + 1};
   }
-  if (lines.length > 1 && nameLike(lines[0]) && lines[1].length <= 80) return {artist:clean(lines[0]),title:titleFrom(lines[1])};
-  return {title:titleFrom(lines[0])};
+  // A year on the second line ("Blue Interval" above "2025") makes the first line the title, not a name.
+  if (lines.length > 1 && nameLike(lines[0]) && lines[1].length <= 80 && !MADE_AT_START.test(lines[1])) return {artist:clean(lines[0]),title:titleFrom(lines[1]),titleLine:1};
+  return {title:titleFrom(lines[0]),titleLine:0};
 }
 function knownArtists() {
   const names = new Map();
@@ -505,7 +584,7 @@ async function seedExamples() {
   const collection = {id:'sample-collection',type:'collection',name:'Studies in form'};
   const session = {id:'sample-session',type:'session',name:'Afternoon at the gallery',venue:'Studio North',date:'2025-11-08'};
   const entries = await Promise.all(sampleData.map(async ([title,artist,year,medium,...colors], index) => [{
-    id:`sample-${index}`,sample:true,title,description:`${artist}\n${year}, ${medium}\nFictional example artwork.`,
+    id:`sample-${index}`,sample:true,title,year,description:`${artist}\n${year}, ${medium}\nFictional example artwork.`,
     session:index < 3 ? session.id : '',collections:index % 2 === 0 ? [collection.id] : [],
     added:100 - index,photos:[`sample-${index}-photo`]
   }, {
@@ -736,7 +815,7 @@ function shareCaption(photo) {
   const place = placeOf(work)?.name || sessionOf(work)?.name;
   const time = photo.taken || coverOf(workPhotos(work))?.taken;
   const where = [place, time && shortDate(time)].filter(Boolean).join(', ');
-  return [[work.title, work.artistUnknown ? '' : work.artist].filter(Boolean).join(', '), where].filter(Boolean).join(' · ');
+  return [[work.title, work.artistUnknown ? '' : work.artist, work.year].filter(Boolean).join(', '), where].filter(Boolean).join(' · ');
 }
 async function recognize(blob) {
   const data = await jpegBase64(blob, 2400);
@@ -777,7 +856,7 @@ function matches(work, search) {
     .flatMap(group => [group.name,group.venue,group.date,dayDate(group.date)]);
   // Note text without image addresses; an image's description stays searchable.
   const notesText = [...workNotes(work), ...artistNotes(work)].map(note => note.text.replace(imagePattern(), '$1'));
-  const index = textKey([work.title || 'Untitled',artistOf(work),work.description,work.place?.name,...associated,...notesText].join(' '));
+  const index = textKey([work.title || 'Untitled',artistOf(work),work.year,work.description,work.place?.name,...associated,...notesText].join(' '));
   return textKey(search).trim().split(/\s+/).every(word => index.includes(word));
 }
 // Inside the card's button, so a tappable span rather than a button of its own (see the click handler).
@@ -791,7 +870,8 @@ function workCard(work) {
   // Inside a visit, the details line also gives the size of the artwork's photos.
   const sizeInInfo = view === 'session' && !!scope && !compact && list.length > 0;
   const info = [session?.name || work.place?.name, time && shortDate(time), sizeInInfo && sizeText(work, list)].filter(Boolean).map(escapeHtml).join(' · ');
-  const name = [work.title || 'Untitled', artistOf(work)].filter(Boolean).join(', ');
+  const name = [work.title || 'Untitled', artistOf(work), work.year].filter(Boolean).join(', ');
+  const made = [artistOf(work), work.year].filter(Boolean).join(', ');
   return `<article class="card${marked.has(work.id) ? ' marked' : ''}"><button class="work" data-art="${escapeHtml(work.id)}"
     ${compact ? `aria-label="${escapeHtml(name)}" title="${escapeHtml(name)}"` : ''}
     ${selecting ? `aria-pressed="${marked.has(work.id)}"` : ''}>
@@ -799,21 +879,22 @@ function workCard(work) {
     ${bySize() && list.length && !sizeInInfo ? `<span class="count">${sizeText(work, list)}${list.length > 1 ? ` · ${count(list.length,'photo')}` : ''}</span>`
       : list.length > 1 ? `<span class="count">${count(list.length,'photo')}</span>` : ''}</span>
     <strong>${escapeHtml(work.title || 'Untitled')}</strong>
-    ${artistOf(work) ? `<span class="artist">${escapeHtml(artistOf(work))}</span>` : ''}
+    ${made ? `<span class="artist">${escapeHtml(made)}</span>` : ''}
     <span class="subtle">${info ? `${info} ` : ''}${likeHeart(work)}</span>
     </button></article>`;
 }
 // ---------- Archive filters: combine with each other and with search ----------
-const filters = {liked:false,loose:false,details:false,noPlace:false,collection:''};
+const filters = {liked:false,loose:false,details:false,noPlace:false,noYear:false,collection:''};
 // Sorting and filters sit in a panel under the search field, opened with the sliders button.
 let toolsOpen = false;
-const FILTERS = [['liked','Liked'],['loose','Not in a visit'],['details','Needs details'],['noPlace','No location']];
-const filtering = () => filters.liked || filters.loose || filters.details || filters.noPlace || !!filters.collection;
+const FILTERS = [['liked','Liked'],['loose','Not in a visit'],['details','Needs details'],['noPlace','No location'],['noYear','No year']];
+const filtering = () => filters.liked || filters.loose || filters.details || filters.noPlace || filters.noYear || !!filters.collection;
 function passesFilters(work) {
   if (filters.liked && !work.liked) return false;
   if (filters.loose && sessionOf(work)) return false;
   if (filters.details && work.title && (work.artist || work.artistUnknown)) return false;
   if (filters.noPlace && placeOf(work)?.spot) return false;
+  if (filters.noYear && work.year) return false;
   if (filters.collection && !work.collections.includes(filters.collection)) return false;
   return true;
 }
@@ -1048,7 +1129,7 @@ function pickMerge(list) {
       return `<button type="button" class="visit-choice" data-pick-visit="${escapeHtml(work.id)}">
         ${cover ? `<img alt="" ${thumbSrc(cover)}>` : '<span class="no-cover"></span>'}
         <span><strong>${escapeHtml(work.title || 'Untitled')}</strong></span>
-        <span class="subtle">${[artistOf(work), sessionOf(work)?.name, count(pictures.length,'photo')].filter(Boolean).map(escapeHtml).join(' · ')}</span></button>`;
+        <span class="subtle">${[artistOf(work), work.year, sessionOf(work)?.name, count(pictures.length,'photo')].filter(Boolean).map(escapeHtml).join(' · ')}</span></button>`;
     }).join('');
   visitPicker.showModal();
   return new Promise(resolve => {pickerResolve = resolve;});
@@ -1057,7 +1138,7 @@ function mergedWork(kept, others) {
   const all = [kept, ...others];
   const first = key => all.find(work => work[key])?.[key];
   const merged = {...kept, sample:false};
-  for (const key of ['title','session']) merged[key] = kept[key] || first(key) || '';
+  for (const key of ['title','year','session']) merged[key] = kept[key] || first(key) || '';
   if (!kept.artist && !kept.artistUnknown) {
     const named = all.find(work => work.artist || work.artistUnknown);
     if (named) Object.assign(merged, {artist:named.artist || '', artistUnknown:!!named.artistUnknown});
@@ -1179,13 +1260,13 @@ selectBar.onclick = event => {
   if (bulk === 'delete') bulkDelete();
 };
 // ---------- Sorting, with headings where they help ----------
-const SORTS = [['added','Date added'],['seen','Date seen'],['artist','Artist'],['title','Title'],['size','Size'],['photosize','Size per photo']];
+const SORTS = [['added','Date added'],['seen','Date seen'],['artist','Artist'],['title','Title'],['year','Year made'],['size','Size'],['photosize','Size per photo']];
 const remembered = key => { try { return localStorage.getItem(key); } catch { return null; } };
 let sortBy = remembered('artseen-sort') || 'added';
 if (!SORTS.some(([key]) => key === sortBy)) sortBy = 'added';
 // Dates start with the newest and names with A; the arrow button turns the order round.
 let sortReversed = remembered('artseen-sort-reversed') === '1';
-const byDate = sort => sort === 'added' || sort === 'seen';
+const byDate = sort => sort === 'added' || sort === 'seen' || sort === 'year';
 const sortDirection = () => byDate(sortBy) ? (sortReversed ? 'Oldest first' : 'Newest first')
   : bySize() ? (sortReversed ? 'Smallest first' : 'Largest first') : (sortReversed ? 'Z–A' : 'A–Z');
 const directionButton = () => `<button type="button" id="sort-direction" data-action="sort-direction"
@@ -1221,10 +1302,14 @@ function sizeHeading(work) {
   const [bytes, bands] = sortBy === 'photosize' ? [photoBytes(work), PHOTO_BANDS] : [workBytes(work), SIZE_BANDS];
   return bands.find(([least]) => bytes >= least)?.[1] || 'No photos';
 }
+// By year made: decades ("1960s"; "c. 1660" and "1890–95" by their first year).
+const decadeHeading = work => yearNumber(work.year) ? `${Math.floor(yearNumber(work.year) / 10) * 10}s` : 'No year';
 function artistHeading(work) {
   if (work.artist) return work.artist;
   return work.artistUnknown ? 'Unknown artist' : 'No artist yet';
 }
+// An artist's works in the order they were made, those without a year after them.
+const byYear = (a, b) => (yearNumber(a.year) ?? Infinity) - (yearNumber(b.year) ?? Infinity) || 0;
 // Reversing flips the names (Z–A) or dates, but artworks without a name stay at the end.
 function sortWorks(list) {
   const sign = sortReversed ? -1 : 1;
@@ -1233,8 +1318,14 @@ function sortWorks(list) {
   if (sortBy === 'seen') sorted.sort((a, b) => sign * (workTime(b) - workTime(a)));
   else if (sortBy === 'artist') sorted.sort((a, b) => name(a.artist || '', b.artist || '')
     || (a.artistUnknown === b.artistUnknown ? 0 : a.artistUnknown ? -1 : 1)
-    || byName(a.title || '', b.title || '') || b.added - a.added);
+    || byYear(a, b) || byName(a.title || '', b.title || '') || b.added - a.added);
   else if (sortBy === 'title') sorted.sort((a, b) => name(a.title || '', b.title || '') || b.added - a.added);
+  // Newest made first (reversed: oldest); artworks without a year stay at the end either way.
+  else if (sortBy === 'year') sorted.sort((a, b) => {
+    const [x, y] = [yearNumber(a.year), yearNumber(b.year)];
+    return (!x === !y ? sign * ((y || 0) - (x || 0)) : x ? -1 : 1)
+      || byName(a.artist || '', b.artist || '') || byName(a.title || '', b.title || '') || b.added - a.added;
+  });
   else if (bySize()) {
     const bytes = new Map(list.map(work => [work.id, sortBy === 'size' ? workBytes(work) : photoBytes(work)]));
     sorted.sort((a, b) => sign * (bytes.get(b.id) - bytes.get(a.id)) || b.added - a.added);
@@ -1248,7 +1339,7 @@ const grid = {entries:[],shown:0,last:null};
 const gridPage = () => compact ? 120 : 36;
 function moreCards() {
   const headingOf = sortBy === 'artist' ? artistHeading
-    : sortBy === 'seen' ? work => monthOf(workTime(work)) : bySize() ? sizeHeading : null;
+    : sortBy === 'seen' ? work => monthOf(workTime(work)) : sortBy === 'year' ? decadeHeading : bySize() ? sizeHeading : null;
   const next = grid.entries.slice(grid.shown, grid.shown + gridPage());
   const html = next.map(work => {
     const heading = headingOf?.(work);
@@ -1859,10 +1950,25 @@ function openArt(existing, chosen = []) {
   if (artDraft.place === undefined) artDraft.place = strip(ownSpot(photoPlace(artDraft.photos), artDraft.session));
   else artDraft.place = artDraft.place && strip(artDraft.place);
   artForm.reset();
+  yearNote();
   fillPlaceList();
   byId('draft-pool').open = false;
-  for (const name of ['title','description','artist']) field(artForm,name).value = artDraft[name] || '';
+  for (const name of ['title','year','description','artist']) field(artForm,name).value = artDraft[name] || '';
   field(artForm,'artistUnknown').checked = !!artDraft.artistUnknown;
+  // An artwork saved before it had a year takes one from its description when it gives one, and the
+  // description loses it (kept only if the form is saved). Otherwise from the text read from its
+  // label photos, which stays whole even when the description was edited.
+  if (!field(artForm,'year').value.trim()) {
+    const [year, rest] = takeYearInText(artDraft.description);
+    const fromLabel = !year && artDraft.photos.map(photo => photo.kind === 'label' ? takeYear(photo.text)[0] : '').find(Boolean);
+    if (year) {
+      [field(artForm,'year').value, field(artForm,'description').value] = [year, rest];
+      yearNote('description');
+    } else if (fromLabel) {
+      field(artForm,'year').value = fromLabel;
+      yearNote('label photo');
+    }
+  }
   field(artForm,'artist').disabled = !!artDraft.artistUnknown;
 
   field(artForm,'placeName').value = existing?.place?.name || '';
@@ -1887,10 +1993,25 @@ function openArt(existing, chosen = []) {
   artDialog.showModal();
   readLabels();
 }
+// A year filled in by the app says where it came from, until it is changed: it may be a guess.
+function yearNote(source) {
+  const note = byId('year-note');
+  note.textContent = source ? `Year taken from the ${source}. Check it before saving.` : '';
+  note.hidden = !source;
+}
 function addText(text) {
-  const description = field(artForm,'description');
-  if (textKey(description.value).includes(textKey(text))) return false;
-  description.value = [description.value.trim(), text].filter(Boolean).join('\n\n');
+  const description = field(artForm,'description'), year = field(artForm,'year');
+  // The label's year goes into an empty Year field and out of the text; a label already added
+  // (with or without its year) is not added again.
+  const [made, rest] = takeYear(text);
+  const there = textKey(description.value);
+  if (there.includes(textKey(text)) || (made && there.includes(textKey(rest)))) return false;
+  const moved = made && !year.value.trim();
+  if (moved) {
+    year.value = made;
+    yearNote('label');
+  }
+  description.value = [description.value.trim(), moved ? rest : text].filter(Boolean).join('\n\n');
   const guess = guessLabel(text);
   const title = field(artForm,'title'), artist = field(artForm,'artist');
   if (!title.value.trim()) title.value = guess.title || fixTitle(firstLine(text));
@@ -2018,7 +2139,8 @@ artForm.addEventListener('submit', event => {
   const {photos:draft, ...rest} = artDraft;
   const artistUnknown = data.get('artistUnknown') === 'on';
   const before = works.find(work => work.id === artDraft.id);
-  const item = {...rest,sample:false,title:data.get('title').trim(),description:data.get('description').trim(),
+  const item = {...rest,sample:false,title:data.get('title').trim(),year:data.get('year').trim().slice(0, MAX_YEAR_LENGTH),
+    description:data.get('description').trim(),
     artist:artistUnknown ? '' : (field(artForm,'artist').value.trim()),artistUnknown,
     session:data.get('session'),collections:data.getAll('collections'),photos:draft.map(photo => photo.id)};
   delete item.locating;
@@ -2348,9 +2470,9 @@ byId('split-ok').onclick = () => {
   const made = rows.map((row, r) => {
     const list = row.map(({photo}) => photo);
     const ordered = [...list.filter(photo => photo.kind !== 'label'), ...list.filter(photo => photo.kind === 'label')];
-    const texts = rowLabelText(row), guess = guessLabel(texts[0]);
-    const item = r === keeper ? {...work} : {id:id(),sample:false,title:guess.title || '',artist:guess.artist || '',artistUnknown:false,
-      description:texts.join('\n\n'),collections:[...work.collections],added:work.added - r,
+    const texts = rowLabelText(row), guess = guessLabel(texts[0]), [year, rest] = takeYear(texts[0]);
+    const item = r === keeper ? {...work} : {id:id(),sample:false,title:guess.title || '',year,artist:guess.artist || '',artistUnknown:false,
+      description:(year ? [rest, ...texts.slice(1)] : texts).join('\n\n'),collections:[...work.collections],added:work.added - r,
       ...((strip(ownSpot(photoPlace(ordered), session)) || work.place) && {place:strip(ownSpot(photoPlace(ordered), session)) || work.place})};
     item.photos = ordered.map(photo => photo.id);
     item.session = session;
@@ -2645,7 +2767,7 @@ function openView(work) {
   const place = placeOf(work);
   const time = cover?.taken;
   byId('view-body').innerHTML = `${cover ? '<div class="view-cover" id="view-cover"></div>' : ''}
-    <div class="view-title"><h2 id="view-heading">${escapeHtml(work.title || 'Untitled')}</h2>
+    <div class="view-title"><h2 id="view-heading">${escapeHtml(work.title || 'Untitled')}${work.year ? `<span class="made">, ${escapeHtml(work.year)}</span>` : ''}</h2>
       <button type="button" class="collect" data-collect="1" aria-pressed="${collections.length > 0}" aria-label="Collections"
         title="${collections.length ? `In ${escapeHtml(collections.map(group => group.name).join(', '))} · tap to change` : 'Add to a collection'}">${icon('collections')}</button>
       <button type="button" class="like" data-like="1" aria-pressed="${!!work.liked}" aria-label="Like" title="${work.liked ? 'Liked · tap to unlike' : 'Like'}">${icon('heart')}</button></div>
@@ -4751,6 +4873,7 @@ function withTimes(record, ...keys) {
 function cleanWork(work) {
   if (!isRecord(work) || !validId(work.id)) return null;
   const clean = {...work,title:textOf(work.title),description:textOf(work.description),artist:textOf(work.artist),
+    year:textOf(work.year).trim().slice(0, MAX_YEAR_LENGTH),
     artistUnknown:work.artistUnknown === true,sample:work.sample === true,liked:work.liked === true,
     session:idOrBlank(work.session),collections:idList(work.collections),photos:idList(work.photos),
     added:timeOf(work.added) ?? 0};
@@ -5000,6 +5123,7 @@ byId('draft-pool-photos').onclick = event => {
 byId('ocr').onclick = () => readLabels(true);
 addCaseFix(field(artForm,'artist'), fixArtist);
 addCaseFix(field(artForm,'title'), fixTitle);
+field(artForm,'year').addEventListener('input', () => yearNote());
 field(artForm,'artistUnknown').onchange = event => {
   field(artForm,'artist').disabled = event.target.checked;
   refreshCaseFixes();
@@ -5147,9 +5271,9 @@ async function saveAllBatches() {
     const made = batches.map((batch, index) => {
       const ordered = [...batch.filter(photo => photo.kind !== 'label'), ...batch.filter(photo => photo.kind === 'label')];
       const texts = ordered.filter(photo => photo.kind === 'label' && photo.text).map(photo => photo.text.trim());
-      const guess = guessLabel(texts[0]);
-      const work = {id:id(),sample:false,title:guess.title || fixTitle(firstLine(texts[0])),artist:guess.artist || '',artistUnknown:false,
-        description:texts.join('\n\n'),session:scope,
+      const guess = guessLabel(texts[0]), [year, rest] = takeYear(texts[0]);
+      const work = {id:id(),sample:false,title:guess.title || fixTitle(firstLine(texts[0])),year,artist:guess.artist || '',artistUnknown:false,
+        description:(year ? [rest, ...texts.slice(1)] : texts).join('\n\n'),session:scope,
         collections:[],added:now - index,photos:ordered.map(photo => photo.id)};
       const spot = strip(ownSpot(photoPlace(ordered), scope));
       if (spot) work.place = spot;
@@ -5276,7 +5400,7 @@ function refreshFilters() {
 byId('main').addEventListener('click', event => {
   const key = event.target.closest('[data-filter]')?.dataset.filter;
   if (!key) return;
-  if (key === 'clear') Object.assign(filters, {loose:false,details:false,noPlace:false,collection:''});
+  if (key === 'clear') Object.assign(filters, {loose:false,details:false,noPlace:false,noYear:false,collection:''});
   else filters[key] = !filters[key];
   refreshFilters();
 });
