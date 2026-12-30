@@ -3231,7 +3231,7 @@ async function loadEditSource(blob, {usual = true} = {}) {
     context.drawImage(bitmap, 0, 0, preview.width, preview.height);
     // A new version of the photo starts over, with the whole photo in view.
     ed.full?.close();
-    Object.assign(ed, {source:blob, preview, W:bitmap.width, H:bitmap.height, full:null, fullLoading:null, estimates:new Map(), view:'fit'});
+    Object.assign(ed, {source:blob, preview, W:bitmap.width, H:bitmap.height, full:null, fullLoading:null, estimates:new Map(), view:'fit', compare:false});
     bitmap.close();
     showView();
     // A size chosen in this editor stays; otherwise the usual one for this kind of photo.
@@ -3290,7 +3290,8 @@ function drawEditor() {
   const shown = editCanvas.width / bw;
   // A size smaller than the screen shows is drawn at that size and enlarged, so its loss shows here too.
   const scale = Math.min(sizeScale(), shown);
-  const target = scale < shown ? (ed.fitLow ||= document.createElement('canvas')) : editCanvas;
+  // A new canvas each time, as in the close-up (see drawDetail).
+  const target = scale < shown ? document.createElement('canvas') : editCanvas;
   if (target !== editCanvas) {
     target.width = Math.max(1, Math.round(bw * scale));
     target.height = Math.max(1, Math.round(bh * scale));
@@ -3609,6 +3610,7 @@ const stageMiddle = () => ({x:editStage.clientWidth / 2, y:editStage.clientHeigh
 const fitZoom = () => Math.min(editStage.clientWidth / ed.crop.w, editStage.clientHeight / ed.crop.h);
 const photoAt = point => ({x:ed.pan.x + (point.x - editStage.clientWidth / 2) / ed.zoom, y:ed.pan.y + (point.y - editStage.clientHeight / 2) / ed.zoom});
 function enterDetail(zoom, pan) {
+  endCompare();
   Object.assign(ed, {view:'detail', wantView:'detail', zoom, pan});
   showView();
   layoutDetail();
@@ -3647,6 +3649,7 @@ function zoomEditAt(zoom, point, settle = true) {
 async function setView(view) {
   if (!ed?.preview) return;
   ed.wantView = view;
+  endCompare();
   if (view === 'fit') {
     if (ed.view === 'fit') return;
     clearTimeout(settleTimer);
@@ -3760,7 +3763,9 @@ async function drawDetail(jpeg) {
   // Starts on the edge of an 8-pixel JPEG block of the resized photo, as the real file would.
   const ox = Math.floor(left * scale / 8) * 8 / scale, oy = Math.floor(top * scale / 8) * 8 / scale;
   const lowW = Math.ceil((viewW + left - ox) * scale) + 1, lowH = Math.ceil((viewH + top - oy) * scale) + 1;
-  const low = ed.low ||= document.createElement('canvas');
+  // A new canvas for every drawing: on a phone, drawing a reused canvas onto the screen sometimes
+  // showed what it held before (the old size), until something drew at another scale.
+  const low = document.createElement('canvas');
   low.width = lowW;
   low.height = lowH;
   const context = low.getContext('2d');
@@ -3822,14 +3827,22 @@ function settleSize() {
   }, 250);
 }
 // Size changes only the size; the view stays as it is (whole photo, 1:1 or zoomed).
+// Drawn once a frame with the latest size: a drag sends more steps than a phone can draw the
+// full-size photo for, and drawing each in turn left the picture behind the slider.
+let sizeFrame = 0;
 byId('size-range').oninput = event => {
   if (!ed?.preview || ed.busy) return;
   ed.size = ed.stops[Number(event.target.value)] || 0;
   ed.chosenSize = ed.size;
   ed.sizeNote = '';
+  endCompare();
   describeEdit();
-  if (ed.view === 'detail') drawDetail(false);
-  else drawEditor();
+  sizeFrame ||= requestAnimationFrame(() => {
+    sizeFrame = 0;
+    if (!ed?.preview) return;
+    if (ed.view === 'detail') drawDetail(false);
+    else drawEditor();
+  });
 };
 // Hold to see the photo as it is now.
 const compareButton = byId('edit-compare');
@@ -3838,6 +3851,13 @@ function setCompare(on) {
   ed.compare = on;
   compareButton.setAttribute('aria-pressed', on);
   drawDetail(!on);
+}
+// Original lets go when the view changes or the size moves, even if its button never saw the finger
+// lift (otherwise the close-up kept showing the original until Original was pressed again).
+function endCompare() {
+  if (!ed?.compare) return;
+  ed.compare = false;
+  compareButton.setAttribute('aria-pressed', false);
 }
 compareButton.addEventListener('pointerdown', event => {
   compareButton.setPointerCapture(event.pointerId);
