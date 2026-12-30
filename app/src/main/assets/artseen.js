@@ -893,25 +893,27 @@ function workCard(work) {
   const info = [session?.name || work.place?.name, time && shortDate(time), sizeInInfo && sizeText(work, list)].filter(Boolean).map(escapeHtml).join(' · ');
   const name = [work.title || 'Untitled', artistOf(work), work.year].filter(Boolean).join(', ');
   const made = [artistOf(work), work.year].filter(Boolean).join(', ');
+  const noted = hasNote(work);
   return `<article class="card${marked.has(work.id) ? ' marked' : ''}"><button class="work" data-art="${escapeHtml(work.id)}"
     ${compact ? `aria-label="${escapeHtml(name)}" title="${escapeHtml(name)}"` : ''}
     ${selecting ? `aria-pressed="${marked.has(work.id)}"` : ''}>
-    <span class="cover"><span class="tick" aria-hidden="true"></span>${work.liked ? `<span class="liked-mark" aria-hidden="true">${icon('heart')}</span>` : ''}${photo ? `<img alt="" loading="lazy" ${thumbSrc(photo)}>` : `<span class="subtle">${compact ? escapeHtml(work.title || 'Untitled') : 'No photo'}</span>`}
+    <span class="cover"><span class="tick" aria-hidden="true"></span>${work.liked || noted ? `<span class="cover-marks" aria-hidden="true">${noted ? icon('note') : ''}${work.liked ? icon('heart', 'liked') : ''}</span>` : ''}${photo ? `<img alt="" loading="lazy" ${thumbSrc(photo)}>` : `<span class="subtle">${compact ? escapeHtml(work.title || 'Untitled') : 'No photo'}</span>`}
     ${bySize() && list.length && !sizeInInfo ? `<span class="count">${sizeText(work, list)}${list.length > 1 && !perPhoto(list) ? ` · ${count(list.length,'photo')}` : ''}</span>`
       : list.length > 1 ? `<span class="count">${count(list.length,'photo')}</span>` : ''}</span>
     <strong>${escapeHtml(work.title || 'Untitled')}</strong>
     ${made ? `<span class="artist">${escapeHtml(made)}</span>` : ''}
-    <span class="subtle">${info ? `${info} ` : ''}${likeHeart(work)}</span>
+    <span class="subtle">${info ? `${info} ` : ''}${noted ? `<span class="card-marks"><span class="card-note" title="Has notes">${icon('note')}<span class="sr-only">Has notes</span></span>${likeHeart(work)}</span>` : likeHeart(work)}</span>
     </button></article>`;
 }
 // ---------- Archive filters: combine with each other and with search ----------
-const filters = {liked:false,loose:false,details:false,noPlace:false,noYear:false,collection:''};
+const filters = {liked:false,notes:false,loose:false,details:false,noPlace:false,noYear:false,collection:''};
 // Sorting and filters sit in a panel under the search field, opened with the sliders button.
 let toolsOpen = false;
-const FILTERS = [['liked','Liked'],['loose','Not in a visit'],['details','Needs details'],['noPlace','No location'],['noYear','No year']];
-const filtering = () => filters.liked || filters.loose || filters.details || filters.noPlace || filters.noYear || !!filters.collection;
+const FILTERS = [['liked','Liked'],['notes','Has notes'],['loose','Not in a visit'],['details','Needs details'],['noPlace','No location'],['noYear','No year']];
+const filtering = () => filters.liked || filters.notes || filters.loose || filters.details || filters.noPlace || filters.noYear || !!filters.collection;
 function passesFilters(work) {
   if (filters.liked && !work.liked) return false;
+  if (filters.notes && !hasNote(work)) return false;
   if (filters.loose && sessionOf(work)) return false;
   if (filters.details && work.title && (work.artist || work.artistUnknown)) return false;
   if (filters.noPlace && placeOf(work)?.spot) return false;
@@ -4147,6 +4149,8 @@ const artistKey = name => textKey(name).trim().replace(/\s+/g, ' ');
 const byNewest = (a, b) => b.added - a.added;
 const notesFor = (about, refs) => notes.filter(note => note.about === about && refs.includes(note.ref));
 const workNotes = work => notesFor('work', [work.id]).sort(byNewest);
+// A note about the artwork itself; notes about its artist show with all their artworks, so they do not count.
+const hasNote = work => notes.some(note => note.about === 'work' && note.ref === work.id);
 const artistNotes = work => work.artist && !work.artistUnknown ? notesFor('artist', [artistKey(work.artist)]).sort(byNewest) : [];
 const imageLinks = text => [...String(text).matchAll(imagePattern())].map(match => match[2]);
 const remoteImages = text => [...new Set(imageLinks(text).filter(address => /^https:\/\//i.test(address)))];
@@ -4335,6 +4339,11 @@ function refreshNotes() {
     const work = works.find(item => item.id === section.dataset.notesWork);
     const visit = groups.find(item => item.id === section.dataset.notesVisit);
     if (work || visit) section.outerHTML = notesSection(work ? {work} : {visit});
+  }
+  // Cards whose artwork gained its first note or lost its last show the note mark, or stop showing it.
+  for (const button of document.querySelectorAll('#work-grid .card > [data-art]')) {
+    const work = works.find(item => item.id === button.dataset.art);
+    if (work && hasNote(work) !== !!button.querySelector('.card-note')) button.parentElement.outerHTML = workCard(work);
   }
   refreshJumps();
 }
@@ -5710,7 +5719,7 @@ function refreshFilters() {
 byId('main').addEventListener('click', event => {
   const key = event.target.closest('[data-filter]')?.dataset.filter;
   if (!key) return;
-  if (key === 'clear') Object.assign(filters, {liked:false,loose:false,details:false,noPlace:false,noYear:false,collection:''});
+  if (key === 'clear') Object.assign(filters, {liked:false,notes:false,loose:false,details:false,noPlace:false,noYear:false,collection:''});
   else filters[key] = !filters[key];
   refreshFilters();
 });

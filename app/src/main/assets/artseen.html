@@ -415,9 +415,14 @@ button.collect{margin-right:-16px}
 .card-like.on .icon{fill:currentColor}
 @media (hover:hover){.card-like:hover{opacity:1}}
 .selecting .card-like:not(.on){visibility:hidden}
-.liked-mark{display:none}
-.grid.compact .liked-mark{display:grid;position:absolute;z-index:1;top:3px;right:3px;place-items:center;color:#fff;opacity:.85;filter:drop-shadow(0 0 1px #0009)}
-.grid.compact .liked-mark .icon{width:15px;height:15px;fill:currentColor}
+/* Has notes: a page icon before the heart in the details line; in the small grid, on the photo beside the heart. */
+.card-marks{white-space:nowrap}
+.card-note{display:inline-grid;place-items:center;vertical-align:middle;margin:-8px 4px -8px 0;color:var(--muted);opacity:.7}
+.card-note .icon{width:15px;height:15px;stroke-width:2}
+.cover-marks{display:none}
+.grid.compact .cover-marks{display:flex;gap:2px;position:absolute;z-index:1;top:3px;right:3px;color:#fff;opacity:.85;filter:drop-shadow(0 0 1px #0009)}
+.grid.compact .cover-marks .icon{width:15px;height:15px;stroke-width:2}
+.grid.compact .cover-marks .liked{fill:currentColor}
 .group .liked-cover{display:grid;place-items:center;color:var(--muted);opacity:.5}
 .group .liked-cover .icon{width:40%;height:40%;fill:currentColor}
 .group .liked-name .icon{width:.8em;height:.8em;margin-right:.25em;vertical-align:-.05em;fill:currentColor;opacity:.55}
