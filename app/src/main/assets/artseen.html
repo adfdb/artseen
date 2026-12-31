@@ -528,7 +528,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 .crop-box [data-handle="n"]::after,.crop-box [data-handle="s"]::after{width:22px;height:4px;background:#fff;transform:translate(-11px,-2px)}
 .crop-box [data-handle="e"]::after,.crop-box [data-handle="w"]::after{width:4px;height:22px;background:#fff;transform:translate(-2px,-11px)}
 .edit-wait{position:absolute;left:0;right:0;bottom:0;margin:0;padding:10px;text-align:center;color:#fff;background:#1d1d1bcc}
-/* Over the photo: whole photo or 1:1, and in 1:1 a hold-to-compare button. */
+/* Over the photo: whole photo, cropped or 1:1, and in the last two a hold-to-compare button. */
 .view-switch{position:absolute;top:10px;right:10px;z-index:2;display:flex;padding:3px;border-radius:24px;background:#1d1d1bcc}
 .view-switch button{min-height:38px;height:38px;min-width:48px;padding:0 12px;border-radius:19px;background:transparent;color:#fff;font-weight:600}
 .view-switch button:hover{background:#ffffff26}
@@ -823,7 +823,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <div class="dialog-head"><h2 id="edit-heading">Edit photo</h2><div class="row"><button type="button" id="edit-reset">Reset</button><button type="button" class="close icon-btn" aria-label="Close without changing the photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div></div>
 <div class="edit-stage" id="edit-stage"><canvas id="edit-canvas"></canvas><canvas id="detail-canvas" hidden></canvas>
 <div class="crop-box" id="crop-box" hidden><span data-handle="nw"></span><span data-handle="n"></span><span data-handle="ne"></span><span data-handle="e"></span><span data-handle="se"></span><span data-handle="s"></span><span data-handle="sw"></span><span data-handle="w"></span></div>
-<div class="view-switch" role="group" aria-label="View"><button type="button" data-view="fit" aria-pressed="true" aria-label="Whole photo" title="Whole photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-fit"/></svg></button><button type="button" data-view="detail" aria-pressed="false" aria-label="Actual pixels, 1:1" title="Actual pixels">1:1</button></div>
+<div class="view-switch" role="group" aria-label="View"><button type="button" data-view="fit" aria-pressed="true" aria-label="Whole photo" title="Whole photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-fit"/></svg></button><button type="button" data-view="crop" aria-pressed="false" aria-label="Cropped, fitted to the screen" title="Cropped"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-crop"/></svg></button><button type="button" data-view="detail" aria-pressed="false" aria-label="Actual pixels, 1:1" title="Actual pixels">1:1</button></div>
 <button type="button" class="stage-crop" id="edit-crop-view" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-crop"/></svg><span>Crop to view</span></button>
 <button type="button" class="stage-compare" id="edit-compare" aria-pressed="false" title="Hold to see the photo as it is now" hidden>Original</button>
 <p class="edit-wait" id="edit-wait" aria-live="polite" hidden></p></div>

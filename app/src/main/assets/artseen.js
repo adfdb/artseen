@@ -3534,7 +3534,9 @@ function describeEdit(message = '') {
     return;
   }
   updateSizeControl();
-  info.textContent = message || ed.note || (ed.view === 'detail'
+  info.textContent = message || ed.note || (inCropped()
+    ? 'The photo as it will be saved: cropped, at the chosen size and quality, fitted to the screen. Hold Original to compare.'
+    : ed.view === 'detail'
     ? 'The photo at the chosen size and quality, close up. Pinch or double-tap to zoom, drag to look around; hold Original to compare.'
     : 'Drag the corners or edges to crop. To judge the detail a size and quality keep, look closer: 1:1, pinch or double-tap.');
   settleSize();
@@ -3726,6 +3728,13 @@ const MAX_EDIT_ZOOM = 8;
 const stageMiddle = () => ({x:editStage.clientWidth / 2, y:editStage.clientHeight / 2});
 // The zoom at which the whole crop fits the screen; zooming out past it goes back to the whole photo.
 const fitZoom = () => Math.min(editStage.clientWidth / ed.crop.w, editStage.clientHeight / ed.crop.h);
+// Cropped: the photo as it will be saved (crop, turn, size, quality) and nothing else, fitted to the
+// screen, with room above and below for the buttons over the photo.
+const croppedZoom = () => Math.min(MAX_EDIT_ZOOM, Math.max(.01, Math.min((editStage.clientWidth - 2 * EDIT_PAD) / ed.crop.w,
+  (editStage.clientHeight - 2 * EDIT_PAD_TOP) / ed.crop.h)));
+const inCropped = () => ed?.view === 'detail' && Math.abs(ed.zoom - 1) >= .01 && Math.abs(ed.zoom / croppedZoom() - 1) < .01;
+// Zoomed out below this, the close-up gives way to the whole photo.
+const wholeBelow = () => Math.min(fitZoom(), croppedZoom()) * .98;
 const photoAt = point => ({x:ed.pan.x + (point.x - editStage.clientWidth / 2) / ed.zoom, y:ed.pan.y + (point.y - editStage.clientHeight / 2) / ed.zoom});
 function enterDetail(zoom, pan) {
   endCompare();
@@ -3762,7 +3771,8 @@ function zoomEditAt(zoom, point, settle = true) {
   clampPan();
   drawDetail(false);
   showView();
-  if (settle) settleSize();
+  // The hint follows the view (Cropped or close up); it also settles the size.
+  if (settle) describeEdit();
 }
 async function setView(view) {
   if (!ed?.preview) return;
@@ -3777,8 +3787,21 @@ async function setView(view) {
     layoutEditor();
     return;
   }
+  if (view === 'crop') {
+    const pan = {x:ed.crop.w / 2, y:ed.crop.h / 2};
+    if (ed.view !== 'detail') enterDetail(croppedZoom(), pan);
+    else {
+      Object.assign(ed, {zoom:croppedZoom(), pan});
+      clampPan();
+      drawDetail(false);
+      showView();
+      describeEdit();
+    }
+    return;
+  }
   if (ed.view === 'detail') {
     if (Math.abs(ed.zoom - 1) > .001) zoomEditAt(1, stageMiddle());
+    describeEdit();
     return;
   }
   const session = ed;
@@ -3844,8 +3867,9 @@ function showView() {
   detailCanvas.hidden = !detail;
   byId('edit-compare').hidden = !detail;
   updateCropButton();
-  const oneToOne = detail && Math.abs(ed.zoom - 1) < .01;
-  editDialog.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed', button.dataset.view === 'fit' ? !detail : oneToOne));
+  const oneToOne = detail && Math.abs(ed.zoom - 1) < .01, cropped = inCropped();
+  editDialog.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed',
+    {fit:!detail, crop:cropped, detail:oneToOne}[button.dataset.view]));
 }
 editDialog.querySelectorAll('[data-view]').forEach(button => {
   button.onclick = () => {
@@ -4048,10 +4072,11 @@ function startPinch() {
   }
   cropDrag = null;
   lastTap = null;
-  if (ed.view !== 'detail') detailFromFit();
+  const fromWhole = ed.view !== 'detail';
+  if (fromWhole) detailFromFit();
   const [a, b] = [...stagePointers.values()];
   const middle = stagePoint((a.x + b.x) / 2, (a.y + b.y) / 2);
-  pinch = {distance:Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom:ed.zoom, spot:photoAt(middle)};
+  pinch = {distance:Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom:ed.zoom, spot:photoAt(middle), fromWhole};
 }
 editStage.addEventListener('pointerdown', event => {
   if (!ed?.preview || ed.busy || event.target.closest('button')) return;
@@ -4082,7 +4107,7 @@ editStage.addEventListener('pointermove', event => {
     if (!b) return;
     const middle = stagePoint((a.x + b.x) / 2, (a.y + b.y) / 2);
     // A little past the whole crop, so the pinch can carry on back to the whole photo.
-    ed.zoom = Math.min(MAX_EDIT_ZOOM, Math.max(fitZoom() * .6, pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.distance));
+    ed.zoom = Math.min(MAX_EDIT_ZOOM, Math.max(wholeBelow() * .6, pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.distance));
     ed.pan = {x:pinch.spot.x - (middle.x - editStage.clientWidth / 2) / ed.zoom, y:pinch.spot.y - (middle.y - editStage.clientHeight / 2) / ed.zoom};
     clampPan();
     drawDetail(false);
@@ -4115,13 +4140,16 @@ function endStagePointer(event) {
   if (!ed) return;
   if (pinch) {
     if (stagePointers.size >= 2) return;
+    // Pinched in past the whole crop: back to the whole photo, with the crop frame. A small pinch begun
+    // on the whole photo springs back to it too.
+    const whole = pinch.fromWhole ? fitZoom() * .98 : wholeBelow();
     pinch = null;
-    // Pinched in past the whole crop: back to the whole photo, with the crop frame.
-    if (ed.zoom < fitZoom() * .98) {
+    if (ed.zoom < whole) {
       setView('fit');
       return;
     }
     settleSize();
+    describeEdit();
     // The finger still down carries on looking around.
     const [rest] = [...stagePointers.entries()];
     if (rest) cropDrag = {pointer:rest[0], handle:'pan', x:rest[1].x, y:rest[1].y, start:{...ed.pan}};
@@ -4167,7 +4195,7 @@ editStage.addEventListener('wheel', event => {
     detailFromFit();
   }
   const zoom = ed.zoom * Math.exp(-event.deltaY / 300);
-  if (event.deltaY > 0 && zoom < fitZoom() * .98) setView('fit');
+  if (event.deltaY > 0 && zoom < wholeBelow()) setView('fit');
   else zoomEditAt(zoom, point);
 }, {passive:false});
 // A photo in the artwork form: the edit replaces it when the artwork is saved; closing the form
