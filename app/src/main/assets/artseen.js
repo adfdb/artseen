@@ -3283,11 +3283,13 @@ const lastEditQuality = kind => {
 // unchanged: what Edit in another app hands over: the photo without any change made in artseen.
 // That is the last version that came back from another app, or else the photo as it is in the
 // archive (as it came in, for one not saved yet). Changes made here always come last, on top of it.
+// savedBytes: the file size the photo has in the archive (as it came in, for one not saved yet), shown
+// beside the size it would have now until the artwork is saved.
 // Resolves with {blob, unchanged}: blob is null when nothing changed.
-function editPhoto(photo, unchanged = photo.blob) {
+function editPhoto(photo, unchanged = photo.blob, savedBytes = photo.blob.size) {
   if (ed) return Promise.resolve({blob:null,unchanged});
   return new Promise(resolve => {
-    ed = {photo, original:photo.blob, unchanged, startUnchanged:unchanged, resolve, result:null, busy:false, note:'', view:'fit', full:null, compare:false, estimates:new Map()};
+    ed = {photo, original:photo.blob, unchanged, startUnchanged:unchanged, savedBytes, resolve, result:null, busy:false, note:'', view:'fit', full:null, compare:false, estimates:new Map()};
     showView();
     editDialog.showModal();
     const session = ed;
@@ -3352,6 +3354,11 @@ function setEditBusy(busy, message = '') {
     control.disabled = busy || (!ed.preview && control.id !== 'edit-replace');
   });
   showWait(busy ? message : '');
+  // The file size is not worked out while busy (opening, another app, Replace with…): it is once that ends.
+  if (!busy && ed.preview) {
+    updateSizeControl();
+    settleSize();
+  }
 }
 function showWait(message) {
   byId('edit-wait').hidden = !message;
@@ -3502,14 +3509,26 @@ function updateSizeControl() {
   range.max = ed.stops.length - 1;
   range.value = ed.stops.indexOf(ed.size);
   const changed = editChanged();
-  const bytes = changed ? ed.estimates.get(estimateKey()) : ed.source.size;
   byId('size-dims').textContent = sizeDims();
-  byId('size-bytes').textContent = bytes !== undefined ? `${changed ? '≈ ' : ''}${formatBytes(bytes)}` : '…';
+  showFileSize(changed);
   const quality = editQuality();
   byId('quality-range').value = Math.max(0, QUALITY_STOPS.indexOf(quality));
   byId('quality-value').textContent = `${Math.round(quality * 100)}%`;
   // A remembered quality waits for a crop, turn or size before it is used.
   byId('quality-note').textContent = quality === USUAL_QUALITY ? 'usual' : changed ? '' : 'if saved';
+}
+// The file size in the archive, and what it would be if saved now: worked out (≈) after a change
+// here, or the photo's own size after another app or Replace with… with nothing changed here since.
+function showFileSize(changed = editChanged()) {
+  const saved = ed.savedBytes, now = changed ? ed.estimates.get(estimateKey()) : ed.source.size;
+  const out = byId('edit-bytes');
+  if (!changed && ed.source.size === saved) {
+    out.innerHTML = `${escapeHtml(formatBytes(saved))} <span class="was">· unchanged</span>`;
+    return;
+  }
+  const share = now === undefined || !saved ? 0 : Math.round((now / saved - 1) * 100);
+  out.innerHTML = `<span class="was">${escapeHtml(formatBytes(saved))} →</span> ${now === undefined ? '…'
+    : `${changed ? '≈ ' : ''}${escapeHtml(formatBytes(now))}${share ? ` <span class="gain">(${share > 0 ? '+' : '−'}${Math.abs(share)}%)</span>` : ''}`}`;
 }
 function describeEdit(message = '') {
   if (!ed) return;
@@ -3924,7 +3943,9 @@ function settleSize() {
       if (session !== ed) return;
       ed.estimates.set(key, blob.size);
     } catch (failure) {
+      // The photo changed under it (another app, Replace with…): try again with the new one.
       if (failure.message !== 'stale') console.error(failure);
+      else if (ed === session) settleSize();
       return;
     }
     updateSizeControl();
@@ -4162,10 +4183,14 @@ editStage.addEventListener('wheel', event => {
 // without saving drops it, another app's changes included. Until then, what the next trip to another
 // app starts from is remembered here, not on the photo, which is saved as it is.
 const outsideVersions = new WeakMap();
+// The size of a new photo (not saved yet) as it came in, before any edit in this form.
+const arrivedBytes = new WeakMap();
 async function editDraftPhoto(photo) {
   const draft = artDraft;
   const saved = photos.get(photo.id);
-  const {blob, unchanged} = await editPhoto(photo, outsideVersions.get(photo) || saved?.blob || photo.blob);
+  if (!arrivedBytes.has(photo)) arrivedBytes.set(photo, photo.blob.size);
+  const {blob, unchanged} = await editPhoto(photo, outsideVersions.get(photo) || saved?.blob || photo.blob,
+    saved?.blob?.size ?? arrivedBytes.get(photo));
   if (!blob || draft !== artDraft || !artDialog.open || !draft.photos.includes(photo)) return;
   outsideVersions.set(photo, unchanged);
   if (saved?.blob !== photo.blob) releasePhoto(photo.blob);
