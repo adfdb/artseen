@@ -2863,7 +2863,14 @@ function openView(work) {
 function putInView(photo) {
   const frame = byId('view-cover'), entry = preparedCover(photo);
   entry.img.alt = `${viewing.title || 'Untitled artwork'}, photo ${viewIndex + 1} of ${viewList.length}`;
-  frame.replaceChildren(entry.img);
+  const full = document.createElement('button');
+  full.type = 'button';
+  full.className = 'cover-full icon-btn';
+  full.dataset.full = '1';
+  full.setAttribute('aria-label', 'Full screen');
+  full.title = 'Full screen';
+  full.innerHTML = icon('expand');
+  frame.replaceChildren(entry.img, full);
   coverZoom = zoomer(frame, entry.img);
   coverZoom.set(1, 0, 0);
 }
@@ -2915,7 +2922,7 @@ byId('view-body').addEventListener('touchend', event => {
   if (step) stepArtwork(step);
 }, {passive:true});
 // The big image zooms where it is: pinch or double-tap, then drag to look around. A swipe while it
-// is not zoomed moves to the next artwork. Touch never opens the separate enlarged photo.
+// is not zoomed moves to the next artwork. The button in its corner opens the photo full screen.
 let coverZoom = null, coverGesture = null, coverTouch = null, coverLastTap = null, coverTouchedAt = 0;
 const touchPoints = event => [...event.touches].map(touch => ({x:touch.clientX,y:touch.clientY}));
 function startCoverGesture(event) {
@@ -2926,7 +2933,7 @@ function startCoverGesture(event) {
     : a ? {pinch:false,startX:a.x,startY:a.y,x:coverZoom.x,y:coverZoom.y} : null;
 }
 byId('view-body').addEventListener('touchstart', event => {
-  if (!coverZoom || !(coverTouch || event.target.closest('.view-cover'))) return;
+  if (!coverZoom || !(coverTouch || (event.target.closest('.view-cover') && !event.target.closest('button')))) return;
   const touch = event.touches[0];
   if (event.touches.length === 1) coverTouch = {x:touch.clientX,y:touch.clientY,time:Date.now(),pinched:false};
   else if (coverTouch) coverTouch.pinched = true;
@@ -3055,46 +3062,85 @@ byId('visit-cover').onclick = async () => {
 // ---------- Enlarged photo: pinch, drag, double-tap and wheel zoom ----------
 const MAX_ZOOM = 6;
 // Zoom for one image in a frame that clips it: the enlarged photo, and the cover in the artwork view.
+// The image box is centred in the frame and shows the photo with object-fit: contain.
 function zoomer(frame, image) {
   const z = {scale:1,x:0,y:0};
-  // Keeps the image covering the frame so it cannot be dragged out of view.
+  // The photo as drawn at scale 1, without the empty bands that object-fit leaves around it.
+  z.content = () => {
+    const width = image.clientWidth, height = image.clientHeight;
+    const natural = image.naturalWidth && image.naturalHeight ? Math.min(width / image.naturalWidth, height / image.naturalHeight) : 0;
+    return natural ? {width:image.naturalWidth * natural,height:image.naturalHeight * natural,fit:natural} : {width,height,fit:0};
+  };
+  // Far enough in to see every pixel of a big photo: two screen pixels per photo pixel, at least 6×.
+  z.max = () => {
+    const {fit} = z.content();
+    return fit ? Math.max(MAX_ZOOM, 2 / (fit * (globalThis.devicePixelRatio || 1))) : MAX_ZOOM;
+  };
+  // Keeps the photo covering the frame where it is bigger than the frame, and centred where it is
+  // smaller, so it cannot be dragged out of view.
   z.set = (scale, x, y) => {
-    z.scale = Math.min(MAX_ZOOM, Math.max(1, scale));
-    const spareX = (z.scale - 1) * image.clientWidth / 2, spareY = (z.scale - 1) * image.clientHeight / 2;
-    z.x = Math.min(spareX, Math.max(-spareX, x));
-    z.y = Math.min(spareY, Math.max(-spareY, y));
+    z.scale = Math.min(z.max(), Math.max(1, scale));
+    const {width, height} = z.content();
+    z.drawn = width;
+    const spareX = Math.max(0, (z.scale * width - frame.clientWidth) / 2), spareY = Math.max(0, (z.scale * height - frame.clientHeight) / 2);
+    z.x = Math.min(spareX, Math.max(-spareX, x || 0));
+    z.y = Math.min(spareY, Math.max(-spareY, y || 0));
     image.style.transform = z.scale === 1 ? '' : `translate(${z.x}px,${z.y}px) scale(${z.scale})`;
     image.classList.toggle('zoomed', z.scale > 1);
     frame.classList.toggle('zoomed', z.scale > 1);
+  };
+  // After the frame or the photo changed size (the phone turned, the photo decoded): the same spot
+  // of the photo stays in the middle.
+  z.refit = () => {
+    const was = z.drawn, now = z.content().width, grow = was && now ? now / was : 1;
+    z.set(z.scale, z.x * grow, z.y * grow);
   };
   // Zooms to a new scale while the point under (clientX, clientY) stays put.
   z.at = (scale, clientX, clientY, from = z) => {
     const box = frame.getBoundingClientRect();
     const px = clientX - box.left - box.width / 2, py = clientY - box.top - box.height / 2;
-    const next = Math.min(MAX_ZOOM, Math.max(1, scale));
+    const next = Math.min(z.max(), Math.max(1, scale));
     z.set(next, px - (px - from.x) * next / from.scale, py - (py - from.y) * next / from.scale);
   };
   return z;
 }
-const zoom = Object.assign(zoomer(byId('zoom-frame'), byId('full-photo')), {pointers:new Map(),gesture:null,lastTap:null});
+const zoom = Object.assign(zoomer(byId('zoom-frame'), byId('full-photo')), {pointers:new Map(),gesture:null,lastTap:null,tapTimer:0});
 const setZoom = (scale, x, y) => zoom.set(scale, x, y);
 const zoomAt = (scale, clientX, clientY, from) => zoom.at(scale, clientX, clientY, from);
 let shownPhoto = null;
 // list: the photos you can swipe through (an artwork's photos); index: the one shown.
 let photoList = [], photoIndex = 0, photoAlt = '';
-function showPhoto(list, index, alt, direction = 0) {
+// from: a zoomer showing the same photo (the artwork view's cover); the enlarged photo opens on the
+// same spot at the same magnification, or as much of it as the screen allows.
+let photoToken = 0;
+function showPhoto(list, index, alt, direction = 0, from = null) {
   photoList = list;
   photoIndex = index;
   photoAlt = alt;
   shownPhoto = list[index];
-  const image = byId('full-photo');
+  const image = byId('full-photo'), dialog = byId('photo-dialog');
+  const token = ++photoToken;
   image.src = photoUrl(shownPhoto.blob);
   image.alt = `${alt}, photo ${index + 1} of ${list.length}`;
   setZoom(1, 0, 0);
   byId('photo-stepper').hidden = list.length < 2;
   byId('photo-position').textContent = `${index + 1} / ${list.length}`;
   animateSwipe(image, direction);
-  if (!byId('photo-dialog').open) byId('photo-dialog').showModal();
+  if (!dialog.open) {
+    dialog.classList.remove('bare');
+    dialog.showModal();
+  }
+  // Until the photo is decoded its size is unknown, so the zoom limits are set again then.
+  image.decode().catch(() => {}).then(() => {
+    if (token !== photoToken || !dialog.open) return;
+    if (from?.scale > 1) {
+      const was = from.content().width * from.scale, now = zoom.content().width;
+      const scale = was / now, grow = Math.max(1, scale) * now / was;
+      setZoom(scale, from.x * grow, from.y * grow);
+    } else {
+      zoom.refit();
+    }
+  });
 }
 function stepPhoto(step) {
   const next = photoIndex + step;
@@ -3157,12 +3203,15 @@ function endPointer(event) {
   }
   if (!tap || event.type === 'pointercancel') return;
   const last = zoom.lastTap;
+  clearTimeout(zoom.tapTimer);
   if (last && Date.now() - last.time < 350 && Math.hypot(event.clientX - last.x, event.clientY - last.y) < 40) {
     zoom.lastTap = null;
     if (zoom.scale > 1) setZoom(1, 0, 0);
     else zoomAt(2.5, event.clientX, event.clientY);
   } else {
     zoom.lastTap = {time:Date.now(),x:event.clientX,y:event.clientY};
+    // A single tap (no second one following) hides or shows the buttons over the photo.
+    zoom.tapTimer = setTimeout(() => byId('photo-dialog').classList.toggle('bare'), 350);
   }
 }
 frame.addEventListener('pointerup', endPointer);
@@ -3174,9 +3223,16 @@ frame.addEventListener('wheel', event => {
 byId('photo-search').onclick = event => searchWeb(shownPhoto, event.currentTarget);
 byId('photo-share').onclick = event => sendPhoto(shownPhoto, event.currentTarget);
 byId('photo-dialog').addEventListener('close', () => {
+  clearTimeout(zoom.tapTimer);
   zoom.pointers.clear();
   zoom.gesture = null;
+  zoom.lastTap = null;
   setZoom(1, 0, 0);
+});
+// Turning the phone changes the frame: keep the photo inside it.
+addEventListener('resize', () => {
+  if (byId('photo-dialog').open) zoom.refit();
+  coverZoom?.refit();
 });
 // ---------- Photo editor: crop, rotate, straighten and downsize, or edit in another app ----------
 // Works on a copy. Done hands back a new JPEG (or the other app's file as it came), which the
@@ -3196,10 +3252,14 @@ const lastEditSize = kind => {
   const size = Number(remembered(`artseen-edit-size-${kind}`));
   return SIZE_STOPS.includes(size) ? size : 0;
 };
-function editPhoto(photo) {
-  if (ed) return Promise.resolve(null);
+// unchanged: what Edit in another app hands over: the photo without any change made in artseen.
+// That is the last version that came back from another app, or else the photo as it is in the
+// archive (as it came in, for one not saved yet). Changes made here always come last, on top of it.
+// Resolves with {blob, unchanged}: blob is null when nothing changed.
+function editPhoto(photo, unchanged = photo.blob) {
+  if (ed) return Promise.resolve({blob:null,unchanged});
   return new Promise(resolve => {
-    ed = {photo, original:photo.blob, resolve, result:null, busy:false, note:'', view:'fit', full:null, compare:false, estimates:new Map()};
+    ed = {photo, original:photo.blob, unchanged, startUnchanged:unchanged, resolve, result:null, busy:false, note:'', view:'fit', full:null, compare:false, estimates:new Map()};
     showView();
     editDialog.showModal();
     const session = ed;
@@ -3213,7 +3273,8 @@ const frameOf = () => ed.quarter % 2 ? [ed.H, ed.W] : [ed.W, ed.H];
 const turnOf = () => (ed.quarter * 90 + ed.angle) * Math.PI / 180;
 // Decodes a photo once into a small copy to draw the whole photo; the full size is decoded when
 // the 1:1 view needs it, and again at Done if it was not.
-async function loadEditSource(blob, {usual = true} = {}) {
+// outside: the photo came back from another app, and is what the next trip there starts from.
+async function loadEditSource(blob, {usual = true, outside = false} = {}) {
   const session = ed;
   setEditBusy(true, 'Opening the photo…');
   try {
@@ -3231,6 +3292,7 @@ async function loadEditSource(blob, {usual = true} = {}) {
     context.drawImage(bitmap, 0, 0, preview.width, preview.height);
     // A new version of the photo starts over, with the whole photo in view.
     ed.full?.close();
+    if (outside) ed.unchanged = blob;
     Object.assign(ed, {source:blob, preview, W:bitmap.width, H:bitmap.height, full:null, fullLoading:null, estimates:new Map(), view:'fit', compare:false});
     bitmap.close();
     showView();
@@ -3486,20 +3548,21 @@ const EDIT_FAILURES = {
 };
 byId('edit-external').onclick = async () => {
   if (!ed?.preview || ed.busy || !globalThis.ArtseenNative?.editPhoto) return;
+  // The other app gets the photo without the changes made in artseen, every pixel: the last version
+  // another app made, or the archive's (see editPhoto). Never the crop and turns in this editor, nor
+  // ones made earlier and not saved yet. A size chosen here is set again when it comes back; a crop
+  // or turn cannot be, as the other app may change the photo's shape.
+  if (editChanged({size:false}) && !confirm('The other app gets the photo without the crop and turns made here. Carry on?')) return;
   const session = ed;
   setEditBusy(true, 'Preparing the photo…');
   let note = '';
   try {
-    // Crop and turns made here go along, so the other app starts from them. The size only when
-    // moved here: the usual size is set again when the photo comes back, so the other app gets every pixel.
-    const sized = ed.chosenSize !== undefined;
-    const blob = editChanged({size:sized}) ? await renderEdit(null, sized ? sizeScale() : 1) : ed.source;
-    if (session !== ed) return;
+    const blob = ed.unchanged;
     setEditBusy(true, 'Waiting for the other app…');
     const result = await editElsewhere(blob);
     if (session !== ed) return;
     if (result.blob) {
-      await loadEditSource(result.blob);
+      await loadEditSource(result.blob, {outside:true});
       note = 'Edited in the other app. Tap Done to use it, or crop it further.';
     } else {
       note = EDIT_FAILURES[result.failure] || EDIT_FAILURES.unchanged;
@@ -3528,7 +3591,7 @@ async function replaceFromShare(file) {
   }
   const session = ed;
   try {
-    await loadEditSource(new Blob([await file.arrayBuffer()], {type:file.type || 'image/jpeg'}));
+    await loadEditSource(new Blob([await file.arrayBuffer()], {type:file.type || 'image/jpeg'}), {outside:true});
     if (session === ed) ed.note = 'Replaced with the photo shared from the other app. Tap Done to use it, or crop it further.';
   } catch (failure) {
     console.error(failure);
@@ -3546,7 +3609,7 @@ byId('replace-file').onchange = async event => {
   if (!file || !ed || ed.busy) return;
   const session = ed;
   try {
-    await loadEditSource(new Blob([await file.arrayBuffer()], {type:file.type || 'image/jpeg'}));
+    await loadEditSource(new Blob([await file.arrayBuffer()], {type:file.type || 'image/jpeg'}), {outside:true});
     if (session === ed) ed.note = 'Replaced with the photo you chose. Tap Done to use it.';
   } catch (failure) {
     console.error(failure);
@@ -3577,6 +3640,8 @@ byId('edit-reset').onclick = () => {
   if (!ed?.preview || ed.busy) return;
   setView('fit');
   delete ed.chosenSize;
+  // Back to the photo as the editor opened on it, which also undoes a trip to another app.
+  ed.unchanged = ed.startUnchanged;
   if (ed.source !== ed.original) loadEditSource(ed.original, {usual:false}).catch(console.error);
   else resetGeometry();
 };
@@ -3903,7 +3968,7 @@ editDialog.addEventListener('close', () => {
   showView();
   cropBox.hidden = true;
   cropBox.classList.remove('dragging');
-  session?.resolve(session.result);
+  session?.resolve({blob:session.result,unchanged:session.unchanged});
 });
 new ResizeObserver(() => {if (ed?.preview && editDialog.open) relayout();}).observe(editStage);
 // ---- Touch and mouse on the photo. Whole photo: drag the crop frame. Close-up: drag to look
@@ -4045,12 +4110,16 @@ editStage.addEventListener('wheel', event => {
   if (event.deltaY > 0 && zoom < fitZoom() * .98) setView('fit');
   else zoomEditAt(zoom, point);
 }, {passive:false});
-// A photo in the artwork form: the edit replaces it when the artwork is saved.
+// A photo in the artwork form: the edit replaces it when the artwork is saved; closing the form
+// without saving drops it, another app's changes included. Until then, what the next trip to another
+// app starts from is remembered here, not on the photo, which is saved as it is.
+const outsideVersions = new WeakMap();
 async function editDraftPhoto(photo) {
   const draft = artDraft;
-  const blob = await editPhoto(photo);
-  if (!blob || draft !== artDraft || !artDialog.open || !draft.photos.includes(photo)) return;
   const saved = photos.get(photo.id);
+  const {blob, unchanged} = await editPhoto(photo, outsideVersions.get(photo) || saved?.blob || photo.blob);
+  if (!blob || draft !== artDraft || !artDialog.open || !draft.photos.includes(photo)) return;
+  outsideVersions.set(photo, unchanged);
   if (saved?.blob !== photo.blob) releasePhoto(photo.blob);
   if (photo.thumb && saved?.thumb !== photo.thumb) releasePhoto(photo.thumb);
   photo.blob = blob;
@@ -4061,8 +4130,12 @@ async function editDraftPhoto(photo) {
   status('Photo edited. Save the artwork to keep the change.');
 }
 byId('view-body').onclick = event => {
+  if (event.target.closest('[data-full]')) {
+    showPhoto(viewList, viewIndex, viewing.title || 'Untitled artwork', 0, coverZoom);
+    return;
+  }
   if (event.target.closest('#view-cover') && Date.now() - coverTouchedAt > 700) {
-    showPhoto(viewList, viewIndex, viewing.title || 'Untitled artwork');
+    showPhoto(viewList, viewIndex, viewing.title || 'Untitled artwork', 0, coverZoom);
     return;
   }
   const button = event.target.closest('button');
