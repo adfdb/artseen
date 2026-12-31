@@ -56,7 +56,7 @@ button.brand{background:none;border:0;border-radius:10px;padding:4px 0;min-heigh
 button.brand:hover{background:none}
 .app-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:max-content;min-width:250px;max-width:calc(100vw - 32px);
   background:var(--white);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #1d1d1b2e;padding:6px}
-.app-menu-note{margin:6px 12px 8px;font-size:13px;color:var(--muted);max-width:300px}
+.app-menu-note{margin:4px 12px 8px;padding-top:8px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .app-menu [role=menuitem]{display:flex;width:100%;justify-content:flex-start;text-align:left;background:none;border:0;border-radius:8px;padding:10px 12px;min-height:44px;font-size:15px}
 .app-menu [role=menuitem]:hover{background:var(--tonal)}
 .app-menu [role=menuitem][hidden]{display:none}
@@ -607,7 +607,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 </svg>
 <header><div class="bar">
 <div class="brand-wrap">
-<button type="button" class="brand" id="brand" aria-haspopup="menu" aria-expanded="false" aria-controls="app-menu" title="Backup, restore and about">
+<button type="button" class="brand" id="brand" aria-haspopup="menu" aria-expanded="false" aria-controls="app-menu" title="About, export and restore">
   <svg class="mark" viewBox="21 29 66 50" width="40" height="30" aria-hidden="true" focusable="false">
     <defs><clipPath id="mark-eye"><path d="M23,54 C37,25 71,25 85,54 C71,83 37,83 23,54 Z"/></clipPath>
     </defs>
@@ -624,13 +624,12 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   artseen
 </button>
 <div class="app-menu" id="app-menu" hidden>
-<p class="app-menu-note" id="app-menu-note"></p>
 <div role="menu" aria-labelledby="brand">
+<button type="button" role="menuitem" data-menu="about">About artseen</button>
 <button type="button" role="menuitem" data-menu="export">Export archive…</button>
 <button type="button" role="menuitem" data-menu="restore">Restore from backup…</button>
-<button type="button" role="menuitem" data-menu="samples">Remove sample artworks</button>
-<button type="button" role="menuitem" data-menu="about">About artseen</button>
-</div></div>
+</div>
+<p class="app-menu-note" id="app-menu-note"></p></div>
 </div>
 <nav aria-label="Archive sections">
 <button data-view="session" aria-current="page"><span class="tab-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-visits"/></svg></span><span>Visits</span></button>

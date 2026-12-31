@@ -5593,12 +5593,11 @@ async function openAbout() {
       : kept === true ? ' · kept when space runs low' : kept === false ? ' · the browser may clear it when space runs low: back up' : '');
 }
 byId('about').onclick = openAbout;
-// ---------- The logo's menu: the footer's backup, restore and about, without scrolling down to them ----------
+// ---------- The logo's menu: the footer's about, export and restore, without scrolling down to them ----------
 const brandButton = byId('brand'), appMenu = byId('app-menu');
 const menuItems = () => [...appMenu.querySelectorAll('[role=menuitem]:not([hidden])')];
 function openAppMenu() {
-  byId('app-menu-note').textContent = byId('storage-note').textContent;
-  appMenu.querySelector('[data-menu="samples"]').hidden = byId('samples').hidden;
+  byId('app-menu-note').textContent = `Last backup: ${lastBackup ? shortDate(lastBackup) : 'never'}`;
   appMenu.hidden = false;
   brandButton.setAttribute('aria-expanded', 'true');
   menuItems()[0]?.focus();
