@@ -8,6 +8,7 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.UriPermission;
 import android.database.Cursor;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -46,6 +47,7 @@ import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
@@ -1402,6 +1404,40 @@ public final class MainActivity extends Activity {
             if (clip == null || clip.getItemCount() == 0) return "";
             CharSequence text = clip.getItemAt(0).coerceToText(MainActivity.this);
             return text == null ? "" : text.toString();
+        }
+
+        // About artseen: the installed version, and what a problem report needs (Android, WebView, phone).
+        // Shown only on the page; it leaves the phone only if the user copies it somewhere.
+        @JavascriptInterface
+        public String appInfo() {
+            JSONObject info = new JSONObject();
+            try {
+                PackageInfo app = getPackageManager().getPackageInfo(getPackageName(), 0);
+                info.put("version", app.versionName);
+                info.put("code", Build.VERSION.SDK_INT >= 28 ? app.getLongVersionCode() : app.versionCode);
+                info.put("installed", app.firstInstallTime);
+                info.put("updated", app.lastUpdateTime);
+            } catch (PackageManager.NameNotFoundException | JSONException failure) {
+                Log.w("artseen", "No package info", failure);
+            }
+            try {
+                info.put("android", Build.VERSION.RELEASE);
+                info.put("sdk", Build.VERSION.SDK_INT);
+                info.put("device", Build.MANUFACTURER + " " + Build.MODEL);
+                PackageInfo webView = WebView.getCurrentWebViewPackage();
+                if (webView != null) info.put("webview", webView.packageName + " " + webView.versionName);
+            } catch (JSONException failure) {
+                Log.w("artseen", "No device info", failure);
+            }
+            return info.toString();
+        }
+
+        // Copy details in About artseen. Plain text only, and short.
+        @JavascriptInterface
+        public boolean copyText(String text) {
+            if (clipboard == null || text == null || text.length() > 4000) return false;
+            clipboard.setPrimaryClip(ClipData.newPlainText("artseen", text));
+            return true;
         }
 
         @JavascriptInterface

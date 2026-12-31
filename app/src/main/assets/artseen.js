@@ -5480,6 +5480,79 @@ function restoreOffer() {
     <button class="primary" data-action="restore">Restore from backup</button><button data-action="no-restore">Not now</button></div></div>`;
 }
 byId('export').onclick = () => exportArchive();
+// ---------- About artseen: version, the archive in numbers, privacy, links, licences ----------
+const SITE = 'https://adfdb.github.io/artseen/', SOURCE = 'https://github.com/adfdb/artseen';
+function appInfo() {
+  try {
+    const info = JSON.parse(globalThis.ArtseenNative?.appInfo?.() || '{}');
+    return info && typeof info === 'object' ? info : {};
+  } catch {
+    return {};
+  }
+}
+// The examples a new archive starts with are not counted as yours.
+const isExample = item => !!item.sample || String(item.id).startsWith('sample-');
+const infoText = value => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+// What a problem report needs, as plain text to copy. Nothing about the archive's contents.
+function aboutDetails(info) {
+  const lines = [`artseen ${infoText(info.version) || '(browser)'}${info.code ? ` (${infoText(info.code)})` : ''}`];
+  if (info.android) lines.push(`Android ${infoText(info.android)} (API ${infoText(info.sdk)})`);
+  if (info.device) lines.push(`Phone: ${infoText(info.device)}`);
+  if (info.webview) lines.push(`WebView: ${infoText(info.webview)}`);
+  if (!globalThis.ArtseenNative) lines.push(`Browser: ${navigator.userAgent}`);
+  lines.push(`Archive: ${count(works.filter(work => !isExample(work)).length, 'artwork')}, ${count([...photos.values()].filter(photo => !isExample(photo)).length, 'photo')}`);
+  return lines.join('\n');
+}
+async function openAbout() {
+  const info = appInfo(), dialog = byId('about-dialog');
+  const link = (href, label) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  const own = works.filter(work => !isExample(work)), ownPhotos = [...photos.values()].filter(photo => !isExample(photo));
+  const photoBytes = ownPhotos.reduce((sum, photo) => sum + (photo.blob?.size || 0), 0);
+  const visits = groups.filter(group => group.type === 'session' && !isExample(group)).length;
+  const collections = groups.filter(group => group.type === 'collection' && !isExample(group)).length;
+  const version = info.version
+    ? `Version <strong>${escapeHtml(infoText(info.version))}</strong>${info.code ? ` <span class="subtle">(build ${escapeHtml(infoText(info.code))})</span>` : ''}`
+      + (info.updated ? ` · installed ${escapeHtml(shortDate(Number(info.updated)))}` : '')
+    : 'Running in a browser: this archive is separate from the app’s.';
+  byId('about-body').innerHTML = `<p class="about-version">${version}</p>
+    <p>Remember the art you see: photos, labels, notes and where you saw it, kept on this phone.</p>
+    <div class="about-links">${link(SITE, 'Website')}${link(`${SOURCE}/releases`, 'Updates')}${link(`${SOURCE}/issues`, 'Report a problem')}${link(SOURCE, 'Source code')}</div>
+    <h3>Your archive</h3>
+    <dl class="meta">
+      <dt>Artworks</dt><dd>${own.length}${own.length !== works.length ? ` <span class="subtle">+ ${works.length - own.length} examples</span>` : ''}</dd>
+      <dt>Photos</dt><dd>${ownPhotos.length}${ownPhotos.length ? ` · ${formatBytes(photoBytes)}` : ''}</dd>
+      <dt>Visits</dt><dd>${visits}</dd>
+      <dt>Collections</dt><dd>${collections}</dd>
+      <dt>Notes</dt><dd>${notes.length}</dd>
+      <dt>Storage</dt><dd id="about-storage">…</dd>
+      <dt>Last backup</dt><dd>${lastBackup ? escapeHtml(shortDate(lastBackup)) + (lastBackupFolder ? ` · folder “${escapeHtml(lastBackupFolder)}”` : '') : 'never'}</dd>
+    </dl>
+    <h3>Privacy</h3>
+    <p class="about-small">No account, no ads, no tracking. Your archive is stored only on this device and leaves it only when you export, back up or share. The app goes online for the map (OpenStreetMap), place search (Nominatim), and to save images linked in your notes. Label text is read on the phone.</p>
+    <h3>Licences</h3>
+    <p class="about-small">artseen © 2026 adfdb, ${link(`${SOURCE}/blob/master/LICENSE`, 'MIT License')}. Map by ${link('https://leafletjs.com/', 'Leaflet')} 1.9.4 (BSD-2-Clause); map data © ${link('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors')}. Text recognition: Google ML Kit.</p>
+    <h3>For a problem report</h3>
+    <pre class="about-details" id="about-details"></pre>
+    <div class="row"><button type="button" id="about-copy">Copy details</button></div>`;
+  byId('about-details').textContent = aboutDetails(info);
+  byId('about-copy').onclick = async () => {
+    const text = byId('about-details').textContent;
+    let copied = false;
+    try {
+      copied = globalThis.ArtseenNative?.copyText ? globalThis.ArtseenNative.copyText(text) : (await navigator.clipboard.writeText(text), true);
+    } catch {}
+    status(copied ? 'Details copied' : 'Could not copy; select the text and copy it instead.');
+  };
+  if (!dialog.open) dialog.showModal();
+  // How much the archive takes, and whether the system keeps it when space runs low.
+  const [estimate, kept] = await Promise.all([navigator.storage?.estimate?.().catch(() => null), navigator.storage?.persisted?.().catch(() => null)]);
+  const cell = byId('about-storage');
+  // In the app the archive is the app's own data; a browser may clear a site's data under pressure.
+  if (cell) cell.textContent = (estimate?.usage ? `${formatBytes(estimate.usage)} used` : 'unknown')
+    + (globalThis.ArtseenNative ? ' · removed only if you uninstall artseen or clear its data'
+      : kept === true ? ' · kept when space runs low' : kept === false ? ' · the browser may clear it when space runs low: back up' : '');
+}
+byId('about').onclick = openAbout;
 byId('restore').onclick = () => {
   if (reading || writing) return;
   if (folderSupported()) byId('restore-menu').showModal();
@@ -5631,7 +5704,7 @@ field(artForm,'session').onchange = () => {
   renderPhotos();
 };
 for (const type of ['input','change']) field(artForm,'placeName').addEventListener(type, renderNewVisit);
-for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,byId('restore-menu'),noteDialog,byId('photo-dialog'),byId('map-dialog'),editDialog]) {
+for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,byId('restore-menu'),byId('about-dialog'),noteDialog,byId('photo-dialog'),byId('map-dialog'),editDialog]) {
   dialog.querySelector('.close').onclick = () => dialog.close();
   dialog.addEventListener('cancel',event => {if (reading || writing) event.preventDefault();});
 }
