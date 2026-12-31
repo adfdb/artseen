@@ -3264,22 +3264,11 @@ const EDIT_PREVIEW = 1600, EDIT_PAD = 24, EDIT_PAD_TOP = 64;
 // Sizes on the Size slider (longer side, px); the right end is full size.
 const SIZE_STOPS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2400, 2800, 3200, 3600, 4000, 4800, 6000];
 let ed = null, cropDrag = null, detailToken = 0, settleTimer = null;
-// The size last chosen at Done, kept apart for labels (which only need to stay readable) and
-// photos of the art: the next photo of the same kind opens at it. 0 is full size.
-const editKind = () => ed?.photo?.kind === 'label' ? 'label' : 'art';
-const lastEditSize = kind => {
-  const size = Number(remembered(`artseen-edit-size-${kind}`));
-  return SIZE_STOPS.includes(size) ? size : 0;
-};
-// JPEG quality on the Quality slider, lowest first. 0.92 is the usual one. The last chosen is
-// remembered per kind like the size, but by itself it never saves a photo again: it is used when
-// the photo is saved anyway (crop, turn, size), so opening and closing a photo cannot wear it down.
-// Moving the slider in the editor counts as a change.
+// JPEG quality on the Quality slider, lowest first. 0.92 is the usual one; moving the slider counts as a change.
+// Every photo opens as it is, at full size and the usual quality: the editor used to start at the
+// size and quality chosen last time, which in practice got in the way (their stored keys are cleared).
 const QUALITY_STOPS = [0.6, 0.7, 0.75, 0.8, 0.85, 0.88, 0.92, 0.95], USUAL_QUALITY = 0.92;
-const lastEditQuality = kind => {
-  const quality = Number(remembered(`artseen-edit-quality-${kind}`));
-  return QUALITY_STOPS.includes(quality) ? quality : USUAL_QUALITY;
-};
+try { for (const key of ['size-art', 'size-label', 'quality-art', 'quality-label']) localStorage.removeItem(`artseen-edit-${key}`); } catch {}
 // unchanged: what Edit in another app hands over: the photo without any change made in artseen.
 // That is the last version that came back from another app, or else the photo as it is in the
 // archive (as it came in, for one not saved yet). Changes made here always come last, on top of it.
@@ -3326,22 +3315,18 @@ async function loadEditSource(blob, {usual = true, outside = false} = {}) {
     Object.assign(ed, {source:blob, preview, W:bitmap.width, H:bitmap.height, full:null, fullLoading:null, estimates:new Map(), view:'fit', compare:false});
     bitmap.close();
     showView();
-    // A size chosen in this editor stays; otherwise the usual one for this kind of photo.
-    const chosen = ed.chosenSize !== undefined;
-    ed.quality = !usual ? USUAL_QUALITY : ed.chosenQuality ?? lastEditQuality(editKind());
-    resetGeometry(!usual ? 0 : chosen ? ed.chosenSize : lastEditSize(editKind()), {fromMemory:!chosen});
+    // A size or quality chosen in this editor stays (back from another app, say); otherwise the photo's own.
+    ed.quality = usual && ed.chosenQuality || USUAL_QUALITY;
+    resetGeometry(usual && ed.chosenSize || 0);
   } finally {
     if (session === ed) setEditBusy(false);
   }
 }
-function resetGeometry(size = 0, {fromMemory = false} = {}) {
-  Object.assign(ed, {quarter:0, angle:0, size:0, note:'', sizeNote:'', pan:null});
+function resetGeometry(size = 0) {
+  Object.assign(ed, {quarter:0, angle:0, size:0, note:'', pan:null});
   const [bw, bh] = frameOf();
-  // A photo already smaller than the usual size stays as it is.
-  if (size && size < Math.max(bw, bh) - 1) {
-    ed.size = size;
-    if (fromMemory) ed.sizeNote = `Size set to ${size} px, as last time for ${editKind() === 'label' ? 'a label' : 'a photo of the art'}. Slide right for full size.`;
-  }
+  // A photo already smaller than that size stays as it is.
+  if (size && size < Math.max(bw, bh) - 1) ed.size = size;
   ed.crop = {x:0, y:0, w:bw, h:bh};
   ed.userCrop = {...ed.crop};
   byId('edit-angle').value = 0;
@@ -3490,7 +3475,7 @@ function rotateEdit(step) {
 // size: also count the Size and Quality sliders (both are set again after a trip to another app).
 const editChanged = ({size = true} = {}) => {
   const [bw, bh] = frameOf(), crop = ed.crop;
-  return !!(ed.quarter || ed.angle || (size && (ed.size || ed.chosenQuality !== undefined && ed.quality !== USUAL_QUALITY))
+  return !!(ed.quarter || ed.angle || (size && (ed.size || ed.quality !== USUAL_QUALITY))
     || crop.x > .5 || crop.y > .5 || bw - crop.w > .5 || bh - crop.h > .5);
 };
 const editQuality = () => ed.quality || USUAL_QUALITY;
@@ -3514,21 +3499,30 @@ function updateSizeControl() {
   const quality = editQuality();
   byId('quality-range').value = Math.max(0, QUALITY_STOPS.indexOf(quality));
   byId('quality-value').textContent = `${Math.round(quality * 100)}%`;
-  // A remembered quality waits for a crop, turn or size before it is used.
-  byId('quality-note').textContent = quality === USUAL_QUALITY ? 'usual' : changed ? '' : 'if saved';
+  byId('quality-note').textContent = quality === USUAL_QUALITY ? 'usual' : '';
 }
-// The file size in the archive, and what it would be if saved now: worked out (≈) after a change
-// here, or the photo's own size after another app or Replace with… with nothing changed here since.
+// The file size in the archive, and what it would be if saved now, as a share of it: worked out (≈)
+// after a change here, or the photo's own size after another app or Replace with… with nothing changed
+// here since. While a new size is worked out, the last one shown stays, faded, with a turning ring.
 function showFileSize(changed = editChanged()) {
-  const saved = ed.savedBytes, now = changed ? ed.estimates.get(estimateKey()) : ed.source.size;
-  const out = byId('edit-bytes');
+  const saved = ed.savedBytes, worked = changed ? ed.estimates.get(estimateKey()) : ed.source.size;
+  const out = byId('edit-bytes'), pending = worked === undefined;
+  out.closest('.edit-file').classList.toggle('pending', pending);
+  out.setAttribute('aria-busy', pending);
+  if (!pending) ed.shownBytes = {bytes:worked, changed};
   if (!changed && ed.source.size === saved) {
     out.innerHTML = `${escapeHtml(formatBytes(saved))} <span class="was">· unchanged</span>`;
     return;
   }
-  const share = now === undefined || !saved ? 0 : Math.round((now / saved - 1) * 100);
-  out.innerHTML = `<span class="was">${escapeHtml(formatBytes(saved))} →</span> ${now === undefined ? '…'
-    : `${changed ? '≈ ' : ''}${escapeHtml(formatBytes(now))}${share ? ` <span class="gain">(${share > 0 ? '+' : '−'}${Math.abs(share)}%)</span>` : ''}`}`;
+  const {bytes, changed:estimated} = pending ? ed.shownBytes || {} : {bytes:worked, changed};
+  if (bytes === undefined) {
+    out.innerHTML = `<span class="was">${escapeHtml(formatBytes(saved))} →</span>`;
+    return;
+  }
+  const share = saved ? bytes / saved * 100 : 0;
+  const percent = share && share < 1 ? '<1%' : `${Math.round(share)}%`;
+  out.innerHTML = `<span class="was">${escapeHtml(formatBytes(saved))} →</span> ${estimated ? '≈ ' : ''}${escapeHtml(formatBytes(bytes))}`
+    + (saved ? ` <span class="gain">(${percent})</span>` : '');
 }
 function describeEdit(message = '') {
   if (!ed) return;
@@ -3539,7 +3533,7 @@ function describeEdit(message = '') {
     return;
   }
   updateSizeControl();
-  info.textContent = message || [ed.note, ed.sizeNote].filter(Boolean).join(' ') || (ed.view === 'detail'
+  info.textContent = message || ed.note || (ed.view === 'detail'
     ? 'The photo at the chosen size and quality, close up. Pinch or double-tap to zoom, drag to look around; hold Original to compare.'
     : 'Drag the corners or edges to crop. To judge the detail a size and quality keep, look closer: 1:1, pinch or double-tap.');
   settleSize();
@@ -3959,7 +3953,6 @@ byId('size-range').oninput = event => {
   if (!ed?.preview || ed.busy) return;
   ed.size = ed.stops[Number(event.target.value)] || 0;
   ed.chosenSize = ed.size;
-  ed.sizeNote = '';
   endCompare();
   describeEdit();
   sizeFrame ||= requestAnimationFrame(() => {
@@ -4003,9 +3996,6 @@ compareButton.addEventListener('contextmenu', event => event.preventDefault());
 byId('edit-done').onclick = async () => {
   if (!ed?.preview || ed.busy) return;
   const session = ed;
-  // What the slider was set to, even where this photo was smaller: the next larger one gets it.
-  if (ed.chosenSize !== undefined) try { localStorage.setItem(`artseen-edit-size-${editKind()}`, String(ed.chosenSize)); } catch {}
-  if (ed.chosenQuality !== undefined) try { localStorage.setItem(`artseen-edit-quality-${editKind()}`, String(ed.chosenQuality)); } catch {}
   if (!editChanged()) {
     ed.result = ed.source === ed.original ? null : ed.source;
     editDialog.close();

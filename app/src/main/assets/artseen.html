@@ -540,6 +540,15 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 .edit-row.edit-file{min-height:34px;font-size:14px;font-variant-numeric:tabular-nums}
 .edit-file .was{color:var(--muted)}
 .edit-file .gain{color:var(--muted);font-size:13px}
+/* While the new size is worked out: the last one stays, faded, and a ring turns after it. The ring always
+   turns and only fades in, so redrawing the numbers on every slider step does not restart it. */
+.edit-file output{transition:opacity .15s}
+.edit-file.pending output{opacity:.45}
+.edit-file .spin{flex:none;width:14px;height:14px;margin-left:8px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;
+  opacity:0;transition:opacity .15s;animation:spin .8s linear infinite}
+.edit-file.pending .spin{opacity:1}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.edit-file .spin{animation-duration:2.4s}}
 /* Room kept for the hint, so new text does not resize the photo above it. */
 .edit-info{box-sizing:border-box;padding:4px clamp(14px,4vw,27px) 10px;font-size:13px;height:calc(3 * 1.5em + 14px);overflow-y:auto}
 </style>
@@ -799,7 +808,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <button type="button" class="stage-compare" id="edit-compare" aria-pressed="false" title="Hold to see the photo as it is now" hidden>Original</button>
 <p class="edit-wait" id="edit-wait" aria-live="polite" hidden></p></div>
 <div class="edit-rows">
-<div class="edit-row edit-file"><span class="edit-label">File size</span><output id="edit-bytes" aria-live="polite"></output></div>
+<div class="edit-row edit-file"><span class="edit-label">File size</span><output id="edit-bytes" aria-live="polite"></output><span class="spin" id="edit-bytes-spin" aria-hidden="true"></span></div>
 <div class="edit-row"><span class="edit-label" id="orientation-label">Orientation</span>
 <button type="button" class="icon-btn" data-turn="-1" aria-label="Turn left" title="Turn left"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-rotate-left"/></svg></button>
 <button type="button" class="icon-btn" data-turn="1" aria-label="Turn right" title="Turn right"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-rotate-right"/></svg></button>
