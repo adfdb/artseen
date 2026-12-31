@@ -3268,7 +3268,12 @@ let ed = null, cropDrag = null, detailToken = 0, settleTimer = null;
 // JPEG quality on the Quality slider, lowest first. 0.92 is the usual one; moving the slider counts as a change.
 // Every photo opens as it is, at full size and the usual quality: the editor used to start at the
 // size and quality chosen last time, which in practice got in the way (their stored keys are cleared).
-const QUALITY_STOPS = [0.6, 0.7, 0.75, 0.8, 0.85, 0.88, 0.92, 0.95], USUAL_QUALITY = 0.92;
+// 10–50% are there to see on the phone what the quality does (the damage is plain there); for keeping,
+// 75–85% is the sensible low end.
+const QUALITY_STOPS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.88, 0.92, 0.95], USUAL_QUALITY = 0.92;
+// Below this the slider turns red: the loss starts to show on edges, flat areas and text.
+const LOW_QUALITY = 0.75;
+byId('quality-range').max = QUALITY_STOPS.length - 1;
 try { for (const key of ['size-art', 'size-label', 'quality-art', 'quality-label']) localStorage.removeItem(`artseen-edit-${key}`); } catch {}
 // unchanged: what Edit in another app hands over: the photo without any change made in artseen.
 // That is the last version that came back from another app, or else the photo as it is in the
@@ -3312,6 +3317,8 @@ async function loadEditSource(blob, {usual = true, outside = false} = {}) {
     context.drawImage(bitmap, 0, 0, preview.width, preview.height);
     // A new version of the photo starts over, with the whole photo in view.
     ed.full?.close();
+    ed.jpegShot?.bitmap.close();
+    ed.jpegShot = null;
     if (outside) ed.unchanged = blob;
     Object.assign(ed, {source:blob, preview, W:bitmap.width, H:bitmap.height, full:null, fullLoading:null, estimates:new Map(), view:'fit', compare:false});
     bitmap.close();
@@ -3368,6 +3375,13 @@ function layoutEditor() {
   placeCrop();
   describeEdit();
 }
+// On a phone, a canvas drawn some time after the last touch (the JPEG step once a slider rests, a size
+// drawn on the next frame) sometimes stayed as it was on screen until something else over the photo
+// changed, such as the Original button lighting up. Changing the canvas's own (hidden) background makes
+// the screen take the new drawing.
+function presentCanvas(canvas) {
+  canvas.style.backgroundColor = canvas.style.backgroundColor === 'rgb(42, 41, 38)' ? 'rgb(42, 41, 39)' : 'rgb(42, 41, 38)';
+}
 function drawEditor() {
   const [bw, bh] = frameOf();
   const screen = editCanvas.getContext('2d');
@@ -3390,11 +3404,13 @@ function drawEditor() {
   context.rotate(turnOf());
   context.imageSmoothingQuality = 'high';
   context.drawImage(ed.preview, -ed.W / 2, -ed.H / 2, ed.W, ed.H);
-  if (target === editCanvas) return;
-  screen.setTransform(1, 0, 0, 1, 0, 0);
-  screen.imageSmoothingEnabled = true;
-  screen.imageSmoothingQuality = 'high';
-  screen.drawImage(target, 0, 0, editCanvas.width, editCanvas.height);
+  if (target !== editCanvas) {
+    screen.setTransform(1, 0, 0, 1, 0, 0);
+    screen.imageSmoothingEnabled = true;
+    screen.imageSmoothingQuality = 'high';
+    screen.drawImage(target, 0, 0, editCanvas.width, editCanvas.height);
+  }
+  presentCanvas(editCanvas);
 }
 function placeCrop() {
   const {crop, k} = ed;
@@ -3499,6 +3515,9 @@ function updateSizeControl() {
   showFileSize(changed);
   const quality = editQuality();
   byId('quality-range').value = Math.max(0, QUALITY_STOPS.indexOf(quality));
+  const low = quality < LOW_QUALITY;
+  byId('quality-range').classList.toggle('low', low);
+  byId('quality-out').classList.toggle('low', low);
   byId('quality-value').textContent = `${Math.round(quality * 100)}%`;
   byId('quality-note').textContent = quality === USUAL_QUALITY ? 'usual' : '';
 }
@@ -3724,21 +3743,20 @@ function ensureFull() {
 }
 // The close-up view: ed.zoom is screen points per photo pixel (1 is 1:1), ed.pan the photo point
 // (in full-size pixels of the crop) at the middle of the screen.
-const MAX_EDIT_ZOOM = 8;
+// No closer than 1:1: what cannot be seen there does not matter in the saved photo.
+const MAX_EDIT_ZOOM = 1;
 const stageMiddle = () => ({x:editStage.clientWidth / 2, y:editStage.clientHeight / 2});
 // The zoom at which the whole crop fits the screen; zooming out past it goes back to the whole photo.
 const fitZoom = () => Math.min(editStage.clientWidth / ed.crop.w, editStage.clientHeight / ed.crop.h);
-// Cropped: the photo as it will be saved (crop, turn, size, quality) and nothing else, fitted to the
-// screen, with room above and below for the buttons over the photo.
-const croppedZoom = () => Math.min(MAX_EDIT_ZOOM, Math.max(.01, Math.min((editStage.clientWidth - 2 * EDIT_PAD) / ed.crop.w,
-  (editStage.clientHeight - 2 * EDIT_PAD_TOP) / ed.crop.h)));
+// Fit (the button with the corner marks; the crop button is the whole photo with its frame): the photo
+// as it will be saved (crop, turn, size, quality) and nothing else, fitted to the screen edge to edge,
+// as far out as a pinch goes; the buttons lie over it.
+const croppedZoom = () => Math.min(MAX_EDIT_ZOOM, fitZoom());
 const inCropped = () => ed?.view === 'detail' && Math.abs(ed.zoom - 1) >= .01 && Math.abs(ed.zoom / croppedZoom() - 1) < .01;
-// Zoomed out below this, the close-up gives way to the whole photo.
-const wholeBelow = () => Math.min(fitZoom(), croppedZoom()) * .98;
 const photoAt = point => ({x:ed.pan.x + (point.x - editStage.clientWidth / 2) / ed.zoom, y:ed.pan.y + (point.y - editStage.clientHeight / 2) / ed.zoom});
 function enterDetail(zoom, pan) {
   endCompare();
-  Object.assign(ed, {view:'detail', wantView:'detail', zoom, pan});
+  Object.assign(ed, {view:'detail', wantView:'detail', zoom:Math.min(MAX_EDIT_ZOOM, zoom), pan});
   showView();
   layoutDetail();
   describeEdit();
@@ -3862,6 +3880,7 @@ byId('edit-crop-view').onclick = () => {
 };
 function showView() {
   const detail = ed?.view === 'detail';
+  if (!detail) setWorking(false);
   editCanvas.hidden = detail;
   cropBox.hidden = detail || !ed?.preview;
   detailCanvas.hidden = !detail;
@@ -3895,6 +3914,13 @@ async function drawDetail(jpeg) {
   if (ed?.view !== 'detail' || !ed.preview) return;
   const token = ++detailToken;
   const {crop, W, H, pan} = ed, [bw, bh] = frameOf(), zoom = ed.zoom * (globalThis.devicePixelRatio || 1);
+  // The compressed view, once made, is kept: letting go of Original shows it again at once.
+  const shotKey = detailShotKey();
+  if (jpeg && !ed.compare && haveShot()) {
+    showDetail(ed.jpegShot.bitmap, ed.jpegShot.place);
+    setWorking(false);
+    return;
+  }
   const target = ed.compare ? 1 : sizeScale();
   // Rendered no finer than the screen shows it: zoomed out, the screen limits the detail, not the
   // chosen size, and the work stays the size of the screen.
@@ -3925,29 +3951,52 @@ async function drawDetail(jpeg) {
   context.rotate(turnOf());
   context.drawImage(image, -W / 2, -H / 2, W, H);
   context.restore();
-  let source = low;
-  // JPEG compression shows only where the resized photo's pixels are larger than the screen's.
-  if (jpeg && !ed.compare && target < zoom && image === ed.full && editChanged()) {
+  const place = [(ox - left) * zoom, (oy - top) * zoom, lowW * zoom / scale, lowH * zoom / scale];
+  // JPEG compression shows only where the resized photo's pixels are no smaller than the screen's.
+  if (jpeg && !ed.compare && target <= zoom && image === ed.full && editChanged()) {
+    const session = ed, source = ed.source;
+    setWorking(true);
     const blob = await new Promise(resolve => low.toBlob(resolve, 'image/jpeg', editQuality()));
     const decoded = blob && await createImageBitmap(blob).catch(() => null);
-    if (token !== detailToken || ed?.view !== 'detail') {
+    if (token !== detailToken || ed !== session || ed.view !== 'detail') {
       decoded?.close();
       return;
     }
-    if (decoded) source = decoded;
+    setWorking(false);
+    if (decoded) {
+      // Kept until the next one replaces it (closed then, never right after drawing it).
+      ed.jpegShot?.bitmap.close();
+      ed.jpegShot = {key:shotKey, source, bitmap:decoded, place};
+      showDetail(decoded, place);
+      return;
+    }
   }
+  if (jpeg) setWorking(false);
+  showDetail(low, place);
+}
+const detailShotKey = () => [estimateKey(), ed.zoom, ed.pan.x, ed.pan.y, detailCanvas.width, detailCanvas.height].join();
+const haveShot = () => ed.jpegShot?.key === detailShotKey() && ed.jpegShot.source === ed.source;
+// Whether the close-up will add JPEG compression once things rest (see drawDetail).
+const compressesHere = () => ed?.view === 'detail' && !ed.compare && !!ed.full && editChanged()
+  && sizeScale() <= ed.zoom * (globalThis.devicePixelRatio || 1);
+function setWorking(on) {
+  byId('edit-working').hidden = !on;
+}
+function showDetail(source, [x, y, w, h]) {
   const screen = detailCanvas.getContext('2d');
   screen.setTransform(1, 0, 0, 1, 0, 0);
   screen.fillStyle = '#2a2926';
   screen.fillRect(0, 0, detailCanvas.width, detailCanvas.height);
   screen.imageSmoothingEnabled = true;
   screen.imageSmoothingQuality = 'high';
-  screen.drawImage(source, (ox - left) * zoom, (oy - top) * zoom, lowW * zoom / scale, lowH * zoom / scale);
-  if (source !== low) source.close();
+  screen.drawImage(source, x, y, w, h);
+  presentCanvas(detailCanvas);
 }
 // After a change settles: JPEG compression in the 1:1 view, and the file size at this size.
 function settleSize() {
   clearTimeout(settleTimer);
+  // The ring shows from now (the wait included) until the compressed picture is drawn.
+  setWorking(!!ed?.preview && compressesHere() && !haveShot());
   settleTimer = setTimeout(async () => {
     if (!ed?.preview) return;
     const session = ed;
@@ -4049,6 +4098,7 @@ editDialog.addEventListener('close', () => {
   clearTimeout(settleTimer);
   detailToken++;
   session?.full?.close();
+  session?.jpegShot?.bitmap.close();
   showView();
   cropBox.hidden = true;
   cropBox.classList.remove('dragging');
@@ -4072,11 +4122,10 @@ function startPinch() {
   }
   cropDrag = null;
   lastTap = null;
-  const fromWhole = ed.view !== 'detail';
-  if (fromWhole) detailFromFit();
+  if (ed.view !== 'detail') detailFromFit();
   const [a, b] = [...stagePointers.values()];
   const middle = stagePoint((a.x + b.x) / 2, (a.y + b.y) / 2);
-  pinch = {distance:Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom:ed.zoom, spot:photoAt(middle), fromWhole};
+  pinch = {distance:Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom:ed.zoom, spot:photoAt(middle)};
 }
 editStage.addEventListener('pointerdown', event => {
   if (!ed?.preview || ed.busy || event.target.closest('button')) return;
@@ -4107,7 +4156,7 @@ editStage.addEventListener('pointermove', event => {
     if (!b) return;
     const middle = stagePoint((a.x + b.x) / 2, (a.y + b.y) / 2);
     // A little past the whole crop, so the pinch can carry on back to the whole photo.
-    ed.zoom = Math.min(MAX_EDIT_ZOOM, Math.max(wholeBelow() * .6, pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.distance));
+    ed.zoom = Math.min(MAX_EDIT_ZOOM, Math.max(fitZoom() * .6, pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.distance));
     ed.pan = {x:pinch.spot.x - (middle.x - editStage.clientWidth / 2) / ed.zoom, y:pinch.spot.y - (middle.y - editStage.clientHeight / 2) / ed.zoom};
     clampPan();
     drawDetail(false);
@@ -4140,11 +4189,9 @@ function endStagePointer(event) {
   if (!ed) return;
   if (pinch) {
     if (stagePointers.size >= 2) return;
-    // Pinched in past the whole crop: back to the whole photo, with the crop frame. A small pinch begun
-    // on the whole photo springs back to it too.
-    const whole = pinch.fromWhole ? fitZoom() * .98 : wholeBelow();
     pinch = null;
-    if (ed.zoom < whole) {
+    // Pinched in past the whole crop: back to the whole photo, with the crop frame.
+    if (ed.zoom < fitZoom() * .98) {
       setView('fit');
       return;
     }
@@ -4195,7 +4242,7 @@ editStage.addEventListener('wheel', event => {
     detailFromFit();
   }
   const zoom = ed.zoom * Math.exp(-event.deltaY / 300);
-  if (event.deltaY > 0 && zoom < wholeBelow()) setView('fit');
+  if (event.deltaY > 0 && zoom < fitZoom() * .98) setView('fit');
   else zoomEditAt(zoom, point);
 }, {passive:false});
 // A photo in the artwork form: the edit replaces it when the artwork is saved; closing the form
