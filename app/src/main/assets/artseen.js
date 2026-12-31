@@ -1894,6 +1894,7 @@ function navigate(nextView, nextScope = '') {
 }
 // Android's back gesture leaves a visit or section (back to Visits, the first tab) before it closes the app.
 globalThis.artseenBack = () => {
+  if (closeAppMenu(true)) return true;
   if (selecting) endSelecting();
   else if (scope) navigate(view);
   else if (view !== 'session') navigate('session');
@@ -5592,6 +5593,51 @@ async function openAbout() {
       : kept === true ? ' · kept when space runs low' : kept === false ? ' · the browser may clear it when space runs low: back up' : '');
 }
 byId('about').onclick = openAbout;
+// ---------- The logo's menu: the footer's backup, restore and about, without scrolling down to them ----------
+const brandButton = byId('brand'), appMenu = byId('app-menu');
+const menuItems = () => [...appMenu.querySelectorAll('[role=menuitem]:not([hidden])')];
+function openAppMenu() {
+  byId('app-menu-note').textContent = byId('storage-note').textContent;
+  appMenu.querySelector('[data-menu="samples"]').hidden = byId('samples').hidden;
+  appMenu.hidden = false;
+  brandButton.setAttribute('aria-expanded', 'true');
+  menuItems()[0]?.focus();
+}
+function closeAppMenu(refocus = false) {
+  if (appMenu.hidden) return false;
+  appMenu.hidden = true;
+  brandButton.setAttribute('aria-expanded', 'false');
+  if (refocus) brandButton.focus();
+  return true;
+}
+brandButton.onclick = () => appMenu.hidden ? openAppMenu() : closeAppMenu(true);
+// Each item does what its footer button does.
+appMenu.onclick = event => {
+  const key = event.target.closest('[data-menu]')?.dataset.menu;
+  if (!key) return;
+  closeAppMenu();
+  byId(key).click();
+};
+document.addEventListener('pointerdown', event => {
+  if (!appMenu.hidden && !event.target.closest('.brand-wrap')) closeAppMenu();
+});
+document.addEventListener('focusin', event => {
+  if (!appMenu.hidden && !event.target.closest?.('.brand-wrap')) closeAppMenu();
+});
+appMenu.addEventListener('keydown', event => {
+  const items = menuItems(), at = items.indexOf(document.activeElement);
+  const step = {ArrowDown:1, ArrowUp:-1}[event.key];
+  if (step) items[(at + step + items.length) % items.length]?.focus();
+  else if (event.key === 'Home') items[0]?.focus();
+  else if (event.key === 'End') items.at(-1)?.focus();
+  else if (event.key === 'Escape') closeAppMenu(true);
+  else {
+    // Tab moves on out of the menu, which closes behind it.
+    if (event.key === 'Tab') closeAppMenu();
+    return;
+  }
+  event.preventDefault();
+});
 byId('restore').onclick = () => {
   if (reading || writing) return;
   if (folderSupported()) byId('restore-menu').showModal();

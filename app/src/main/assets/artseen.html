@@ -49,6 +49,17 @@ header{border-bottom:1px solid var(--line)}
 .bar{max-width:1320px;margin:auto;padding:16px clamp(16px,5vw,68px);display:flex;align-items:center;gap:26px}
 .brand{font-family:Georgia,serif;font-size:26px;letter-spacing:-.06em;white-space:nowrap;display:flex;align-items:center;gap:10px}
 .mark{display:block;flex:none}
+/* The logo opens a small menu with what the footer offers (backup, restore, about), so it is a tap away from any page.
+   Nothing marks it: people tap a logo looking for a menu anyway. */
+.brand-wrap{position:relative;flex:none}
+button.brand{background:none;border:0;border-radius:10px;padding:4px 0;min-height:44px;color:inherit}
+button.brand:hover{background:none}
+.app-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:max-content;min-width:250px;max-width:calc(100vw - 32px);
+  background:var(--white);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #1d1d1b2e;padding:6px}
+.app-menu-note{margin:6px 12px 8px;font-size:13px;color:var(--muted);max-width:300px}
+.app-menu [role=menuitem]{display:flex;width:100%;justify-content:flex-start;text-align:left;background:none;border:0;border-radius:8px;padding:10px 12px;min-height:44px;font-size:15px}
+.app-menu [role=menuitem]:hover{background:var(--tonal)}
+.app-menu [role=menuitem][hidden]{display:none}
 nav{display:flex;gap:4px;margin-left:auto}
 nav button{border-color:transparent;color:var(--muted)}
 nav button[aria-current="page"]{color:var(--ink);background:#e2e8f8}
@@ -595,7 +606,8 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <symbol id="i-collections" viewBox="0 0 24 24"><path d="M6.5 3.5h11a1 1 0 0 1 1 1v16l-6.5-4.2-6.5 4.2v-16a1 1 0 0 1 1-1z"/></symbol>
 </svg>
 <header><div class="bar">
-<div class="brand">
+<div class="brand-wrap">
+<button type="button" class="brand" id="brand" aria-haspopup="menu" aria-expanded="false" aria-controls="app-menu" title="Backup, restore and about">
   <svg class="mark" viewBox="21 29 66 50" width="40" height="30" aria-hidden="true" focusable="false">
     <defs><clipPath id="mark-eye"><path d="M23,54 C37,25 71,25 85,54 C71,83 37,83 23,54 Z"/></clipPath>
     </defs>
@@ -610,6 +622,15 @@ nav button{display:inline-flex;align-items:center;gap:7px}
     <path d="M23,54 C37,25 71,25 85,54 C71,83 37,83 23,54 Z" fill="none" stroke="#141414" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
   artseen
+</button>
+<div class="app-menu" id="app-menu" hidden>
+<p class="app-menu-note" id="app-menu-note"></p>
+<div role="menu" aria-labelledby="brand">
+<button type="button" role="menuitem" data-menu="export">Export archive…</button>
+<button type="button" role="menuitem" data-menu="restore">Restore from backup…</button>
+<button type="button" role="menuitem" data-menu="samples">Remove sample artworks</button>
+<button type="button" role="menuitem" data-menu="about">About artseen</button>
+</div></div>
 </div>
 <nav aria-label="Archive sections">
 <button data-view="session" aria-current="page"><span class="tab-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-visits"/></svg></span><span>Visits</span></button>
