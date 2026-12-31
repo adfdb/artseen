@@ -2855,7 +2855,7 @@ function openView(work) {
       <img alt="" loading="lazy" ${thumbSrc(photo)}>${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>`).join('')}</div>` : ''}
     <div class="row view-actions">${cover && globalThis.ArtseenNative ? `<button type="button" data-share="1" aria-label="Share this photo" title="Share this photo">${icon('share')}Share</button>
       <button type="button" data-search="1" aria-label="Search the web for this photo" title="Search the web for this photo">${icon('search')}Search</button>` : ''}
-      <button type="button" data-note-add="1" aria-label="Add a note" title="Add a note">${icon('note')}Note</button></div>
+      ${noteButton(work)}</div>
     ${work.description ? `<p class="view-text">${escapeHtml(work.description)}</p>` : '<p class="subtle">No description yet.</p>'}
     ${notesSection({work})}
     <dl class="meta">
@@ -4469,6 +4469,9 @@ function noteCard(note, about = '') {
       ${waiting && !busy ? `<button type="button" data-note-fetch="${escapeHtml(note.id)}">Download images</button>` : ''}
       <button type="button" data-note-edit="${escapeHtml(note.id)}">Edit</button></div></details>`;
 }
+// The artwork view's note button: "Note" until notes show under it, then "Add note", since each tap starts another.
+const noteButton = work => `<button type="button" data-note-add="1" aria-label="Add a note" title="Add a note">${icon('note')}${
+  workNotes(work).length || artistNotes(work).length ? 'Add note' : 'Note'}</button>`;
 function notesSection({work, visit}) {
   const own = work ? workNotes(work) : notesFor('session', [visit.id]).sort(byNewest);
   const artist = work ? artistNotes(work) : [];
@@ -4486,6 +4489,8 @@ function refreshNotes() {
     const visit = groups.find(item => item.id === section.dataset.notesVisit);
     if (work || visit) section.outerHTML = notesSection(work ? {work} : {visit});
   }
+  const viewButton = byId('view-body').querySelector('.view-actions [data-note-add]');
+  if (viewButton && viewing) viewButton.outerHTML = noteButton(viewing);
   // Cards whose artwork gained its first note or lost its last show the note mark, or stop showing it.
   for (const button of document.querySelectorAll('#work-grid .card > [data-art]')) {
     const work = works.find(item => item.id === button.dataset.art);

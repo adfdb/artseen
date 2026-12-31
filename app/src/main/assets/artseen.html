@@ -253,6 +253,8 @@ fieldset{margin:0;border:1px solid var(--line);border-radius:7px}
 .note[open] summary::after{transform:translateY(-25%) rotate(-135deg)}
 .note[open] summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 .note summary .subtle{font-size:13px}
+/* Folded, the first line reads as plain text; open, a title line stays bold above the body. */
+.note:not([open]) summary strong{font-weight:400}
 /* Open, a note whose body starts with its title line shows only the date line above it. */
 .note-untitled[open] summary strong{display:none}
 .note-body{overflow-wrap:anywhere;line-height:1.5;padding-bottom:4px}
