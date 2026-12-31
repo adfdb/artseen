@@ -905,31 +905,51 @@ function workCard(work) {
     <span class="subtle">${info ? `${info} ` : ''}${noted ? `<span class="card-marks"><span class="card-note" title="Has notes">${icon('note')}<span class="sr-only">Has notes</span></span>${likeHeart(work)}</span>` : likeHeart(work)}</span>
     </button></article>`;
 }
-// ---------- Archive filters: combine with each other and with search ----------
-const filters = {liked:false,notes:false,loose:false,details:false,noPlace:false,noYear:false,collection:''};
+// ---------- Filters: combine with each other and with search ----------
+// The archive keeps its filters while you move around; a visit or collection page has filters of its own,
+// cleared when you leave it, as its search is.
+const NO_FILTERS = {liked:false,notes:false,loose:false,details:false,noPlace:false,noYear:false,collection:''};
+const filters = {...NO_FILTERS}, pageFilters = {...NO_FILTERS};
+const shownFilters = () => scope ? pageFilters : filters;
 // Sorting and filters sit in a panel under the search field, opened with the sliders button.
 let toolsOpen = false;
 const FILTERS = [['liked','Liked'],['notes','Has notes'],['loose','Not in a visit'],['details','Needs details'],['noPlace','No location'],['noYear','No year']];
-const filtering = () => filters.liked || filters.notes || filters.loose || filters.details || filters.noPlace || filters.noYear || !!filters.collection;
+// What a page offers: inside a visit "Not in a visit" would empty it, and the Liked page needs no Liked chip
+// nor itself in the collection list.
+function offeredFilters(active = groupById(scope)) {
+  return FILTERS.filter(([key]) => !(key === 'loose' && active?.type === 'session') && !(key === 'liked' && active === LIKED));
+}
+function filterCollections(active = groupById(scope)) {
+  const collections = groups.filter(group => group.type === 'collection' && group !== active).sort((a, b) => a.name.localeCompare(b.name));
+  // Liked comes first, as on the Collections page (it is listed only beside collections of your own).
+  if (collections.length && active !== LIKED) collections.unshift(LIKED);
+  return collections;
+}
+// The chosen collection, if this page lists it (one deleted since, or the page's own, does not count).
+function chosenCollection(active = groupById(scope)) {
+  const key = shownFilters().collection;
+  return key && filterCollections(active).some(group => group.id === key) ? key : '';
+}
+const filtering = () => offeredFilters().some(([key]) => shownFilters()[key]) || !!chosenCollection();
 function passesFilters(work) {
-  if (filters.liked && !work.liked) return false;
-  if (filters.notes && !hasNote(work)) return false;
-  if (filters.loose && sessionOf(work)) return false;
-  if (filters.details && work.title && (work.artist || work.artistUnknown)) return false;
-  if (filters.noPlace && placeOf(work)?.spot) return false;
-  if (filters.noYear && work.year) return false;
-  if (filters.collection && !inGroup(work, groupById(filters.collection) || {})) return false;
+  const on = shownFilters(), offered = new Set(offeredFilters().map(([key]) => key));
+  const use = key => on[key] && offered.has(key);
+  if (use('liked') && !work.liked) return false;
+  if (use('notes') && !hasNote(work)) return false;
+  if (use('loose') && sessionOf(work)) return false;
+  if (use('details') && work.title && (work.artist || work.artistUnknown)) return false;
+  if (use('noPlace') && placeOf(work)?.spot) return false;
+  if (use('noYear') && work.year) return false;
+  const collection = chosenCollection();
+  if (collection && !inGroup(work, groupById(collection) || {})) return false;
   return true;
 }
 function filterBar() {
-  const collections = groups.filter(group => group.type === 'collection').sort((a, b) => a.name.localeCompare(b.name));
-  // Liked comes first, as on the Collections page (it is listed only beside collections of your own).
-  if (collections.length) collections.unshift(LIKED);
-  if (filters.collection && !collections.some(group => group.id === filters.collection)) filters.collection = '';
+  const on = shownFilters(), collections = filterCollections(), collection = chosenCollection();
   return `<div class="filters" id="filters" role="group" aria-label="Filters">
-    ${FILTERS.map(([key, label]) => `<button type="button" data-filter="${key}" aria-pressed="${filters[key]}">${label}</button>`).join('')}
+    ${offeredFilters().map(([key, label]) => `<button type="button" data-filter="${key}" aria-pressed="${on[key]}">${label}</button>`).join('')}
     ${collections.length ? `<select id="filter-collection" aria-label="Collection"><option value="">Any collection</option>
-      ${collections.map(group => `<option value="${escapeHtml(group.id)}" ${filters.collection === group.id ? 'selected' : ''}>${escapeHtml(group.name)}</option>`).join('')}
+      ${collections.map(group => `<option value="${escapeHtml(group.id)}" ${collection === group.id ? 'selected' : ''}>${escapeHtml(group.name)}</option>`).join('')}
       </select>` : ''}
     </div>`;
 }
@@ -1389,9 +1409,8 @@ function watchGridEnd() {
 }
 function renderWorks() {
   const active = groupById(scope);
-  const archive = view === 'archive' && !active;
   const inScope = works.filter(work => !active || inGroup(work,active));
-  const entries = sortWorks(inScope.filter(work => matches(work,query) && (!archive || passesFilters(work))));
+  const entries = sortWorks(inScope.filter(work => matches(work,query) && passesFilters(work)));
   byId('result-count').textContent = (entries.length < inScope.length
     ? `${entries.length} of ${count(inScope.length,'artwork')}` : count(entries.length,'artwork'))
     + (bySize() ? ` · ${formatBytes(entries.reduce((sum, work) => sum + workBytes(work), 0))} of photos` : '');
@@ -1403,8 +1422,8 @@ function renderWorks() {
   updateSelectBar();
   shownWorks = entries.map(work => work.id);
   byId('work-empty').hidden = entries.length > 0;
-  byId('result-clear').hidden = !(archive && filtering());
-  byId('work-empty').textContent = archive && filtering() ? 'No artworks match these filters.'
+  byId('result-clear').hidden = !filtering();
+  byId('work-empty').textContent = filtering() ? 'No artworks match these filters.'
     : query.trim() ? 'No artworks match your search.'
     : active?.type === 'session' ? emptyText(active) : active === LIKED ? 'Tap the heart beside an artwork’s title to see it here.' : 'Add an artwork to get started.';
 }
@@ -1752,7 +1771,6 @@ function render() {
   }
   const active = groupById(scope);
   const gallery = view === 'archive' || active;
-  const archive = view === 'archive' && !active;
   const title = active?.name || {archive:'Your archive',collection:'Collections',session:'Gallery visits'}[view];
   // The map link gets a line of its own under the venue and date: on a phone the three do not fit on one.
   const mapLink = active?.type === 'session' && visitSpot(active)
@@ -1768,11 +1786,11 @@ function render() {
     ${active ? '' : restoreOffer()}
     ${view === 'archive' && !active ? backupReminder() + suggestionList() : ''}
     ${gallery ? `<div class="tools"><input type="search" id="search" aria-label="Search artworks" placeholder="Search artworks…" value="${escapeHtml(query)}">
-      <button type="button" class="icon-btn${archive && filtering() ? ' active' : ''}" id="tools-toggle" data-action="tools" aria-expanded="${toolsOpen}" aria-controls="tool-panel"
+      <button type="button" class="icon-btn${filtering() ? ' active' : ''}" id="tools-toggle" data-action="tools" aria-expanded="${toolsOpen}" aria-controls="tool-panel"
         aria-label="Sort and filter" title="Sort and filter">${icon('sliders')}</button>
       ${layoutButton()}<button type="button" class="icon-btn select-toggle" data-action="select" aria-pressed="${selecting}" aria-label="Select artworks" title="Select artworks">${icon('select')}</button></div>
       <div class="tool-panel" id="tool-panel" ${toolsOpen ? '' : 'hidden'}><span class="sorting">${sortControls()}</span>
-      ${archive ? filterBar() : ''}</div>
+      ${filterBar()}</div>
       <p class="result-line"><span class="subtle" id="result-count" aria-live="polite"></span>${active?.type === 'session' ? `<span class="jumps" id="visit-jumps">${visitJumps(active)}</span>` : ''}
       <button type="button" class="link" data-filter="clear" id="result-clear" hidden>Clear filters</button></p>
       <div class="grid" id="work-grid"></div><p class="empty" id="work-empty" hidden></p>
@@ -1870,6 +1888,7 @@ function navigate(nextView, nextScope = '') {
   view = nextView;
   scope = nextScope;
   query = '';
+  Object.assign(pageFilters, NO_FILTERS);
   selected = [];
   render();
 }
@@ -5944,8 +5963,8 @@ function refreshFilters() {
 byId('main').addEventListener('click', event => {
   const key = event.target.closest('[data-filter]')?.dataset.filter;
   if (!key) return;
-  if (key === 'clear') Object.assign(filters, {liked:false,notes:false,loose:false,details:false,noPlace:false,noYear:false,collection:''});
-  else filters[key] = !filters[key];
+  if (key === 'clear') Object.assign(shownFilters(), NO_FILTERS);
+  else shownFilters()[key] = !shownFilters()[key];
   refreshFilters();
 });
 byId('main').addEventListener('change', event => {
@@ -5962,7 +5981,7 @@ byId('main').addEventListener('change', event => {
     return;
   }
   if (event.target.id !== 'filter-collection') return;
-  filters.collection = event.target.value;
+  shownFilters().collection = event.target.value;
   refreshFilters();
 });
 // While typing, the keyboard takes the bottom of the screen: the tab bar and the add button make way.
