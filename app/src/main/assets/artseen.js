@@ -3971,7 +3971,8 @@ async function drawDetail(jpeg) {
       return;
     }
   }
-  if (jpeg) setWorking(false);
+  // In the fit view the saved photo follows (see settleSize); until then the ring stays.
+  if (jpeg && !fitWantsSaved()) setWorking(false);
   showDetail(low, place);
 }
 const detailShotKey = () => [estimateKey(), ed.zoom, ed.pan.x, ed.pan.y, detailCanvas.width, detailCanvas.height].join();
@@ -3996,28 +3997,62 @@ function showDetail(source, [x, y, w, h]) {
 function settleSize() {
   clearTimeout(settleTimer);
   // The ring shows from now (the wait included) until the compressed picture is drawn.
-  setWorking(!!ed?.preview && compressesHere() && !haveShot());
+  setWorking(!!ed?.preview && (compressesHere() && !haveShot() || fitWantsSaved()));
   settleTimer = setTimeout(async () => {
     if (!ed?.preview) return;
     const session = ed;
     if (ed.view === 'detail') await drawDetail(true);
     if (session !== ed || ed.busy || !editChanged()) return;
     const key = estimateKey();
-    if (ed.estimates.has(key)) return;
-    try {
-      const full = await ensureFull();
-      if (session !== ed || key !== estimateKey()) return;
-      const blob = await renderEdit(full);
-      if (session !== ed) return;
-      ed.estimates.set(key, blob.size);
-    } catch (failure) {
-      // The photo changed under it (another app, Replace with…): try again with the new one.
-      if (failure.message !== 'stale') console.error(failure);
-      else if (ed === session) settleSize();
-      return;
+    // The photo as it would be saved: made once per change for its file size, and kept (the latest
+    // only) so the fit view can show it.
+    let blob = ed.lastRender?.key === key && ed.lastRender.source === ed.source ? ed.lastRender.blob : null;
+    if (!blob && (!ed.estimates.has(key) || fitWantsSaved())) {
+      try {
+        const full = await ensureFull();
+        if (session !== ed || key !== estimateKey()) return;
+        const source = ed.source;
+        blob = await renderEdit(full);
+        if (session !== ed) return;
+        ed.estimates.set(key, blob.size);
+        ed.lastRender = {key, source, blob};
+      } catch (failure) {
+        // The photo changed under it (another app, Replace with…): try again with the new one.
+        if (failure.message !== 'stale') {
+          console.error(failure);
+          if (ed === session) setWorking(false);
+        } else if (ed === session) settleSize();
+        return;
+      }
+      updateSizeControl();
     }
-    updateSizeControl();
+    if (blob && key === estimateKey() && fitWantsSaved()) await showSavedInFit(blob, session);
   }, 250);
+}
+// The fit view shows the saved photo itself, compression included. Where the screen is finer than
+// the saved photo, the close-up's own JPEG step does it instead (compressesHere).
+const fitWantsSaved = () => !!ed?.preview && inCropped() && !ed.compare && editChanged() && !compressesHere() && !haveShot();
+async function showSavedInFit(blob, session) {
+  const zoom = ed.zoom * (globalThis.devicePixelRatio || 1);
+  const left = ed.pan.x - detailCanvas.width / zoom / 2, top = ed.pan.y - detailCanvas.height / zoom / 2;
+  const place = [-left * zoom, -top * zoom, ed.crop.w * zoom, ed.crop.h * zoom];
+  const key = detailShotKey(), source = ed.source;
+  // Decoded straight to the size it is drawn at: the full-size photo would take far more memory.
+  const bitmap = await createImageBitmap(blob, {resizeWidth:Math.max(1, Math.round(place[2])), resizeHeight:Math.max(1, Math.round(place[3])),
+    resizeQuality:'high'}).catch(() => null);
+  if (session !== ed) {
+    bitmap?.close();
+    return;
+  }
+  if (!bitmap || detailShotKey() !== key || ed.source !== source || ed.view !== 'detail') {
+    bitmap?.close();
+    if (!bitmap) setWorking(false);
+    return;
+  }
+  ed.jpegShot?.bitmap.close();
+  ed.jpegShot = {key, source, bitmap, place};
+  setWorking(false);
+  if (!ed.compare) showDetail(bitmap, place);
 }
 // Size changes only the size; the view stays as it is (whole photo, 1:1 or zoomed).
 // Drawn once a frame with the latest size: a drag sends more steps than a phone can draw the
