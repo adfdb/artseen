@@ -787,6 +787,9 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <div class="edit-row"><span class="edit-label">Size</span>
 <input type="range" id="size-range" min="0" max="0" step="1" value="0" aria-label="Size">
 <output class="edit-value" id="size-value"><span id="size-dims"></span><small id="size-bytes"></small></output></div>
+<div class="edit-row"><span class="edit-label">Quality</span>
+<input type="range" id="quality-range" min="0" max="7" step="1" value="6" aria-label="JPEG quality">
+<output class="edit-value"><span id="quality-value">92%</span><small id="quality-note"></small></output></div>
 </div>
 <p class="subtle edit-info" id="edit-info" aria-live="polite"></p>
 <div class="dialog-foot"><div class="row"><button type="button" id="edit-external" data-native hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-apps"/></svg>Edit in another app…</button>

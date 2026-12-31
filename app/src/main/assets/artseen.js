@@ -3252,6 +3252,15 @@ const lastEditSize = kind => {
   const size = Number(remembered(`artseen-edit-size-${kind}`));
   return SIZE_STOPS.includes(size) ? size : 0;
 };
+// JPEG quality on the Quality slider, lowest first. 0.92 is the usual one. The last chosen is
+// remembered per kind like the size, but by itself it never saves a photo again: it is used when
+// the photo is saved anyway (crop, turn, size), so opening and closing a photo cannot wear it down.
+// Moving the slider in the editor counts as a change.
+const QUALITY_STOPS = [0.6, 0.7, 0.75, 0.8, 0.85, 0.88, 0.92, 0.95], USUAL_QUALITY = 0.92;
+const lastEditQuality = kind => {
+  const quality = Number(remembered(`artseen-edit-quality-${kind}`));
+  return QUALITY_STOPS.includes(quality) ? quality : USUAL_QUALITY;
+};
 // unchanged: what Edit in another app hands over: the photo without any change made in artseen.
 // That is the last version that came back from another app, or else the photo as it is in the
 // archive (as it came in, for one not saved yet). Changes made here always come last, on top of it.
@@ -3298,6 +3307,7 @@ async function loadEditSource(blob, {usual = true, outside = false} = {}) {
     showView();
     // A size chosen in this editor stays; otherwise the usual one for this kind of photo.
     const chosen = ed.chosenSize !== undefined;
+    ed.quality = !usual ? USUAL_QUALITY : ed.chosenQuality ?? lastEditQuality(editKind());
     resetGeometry(!usual ? 0 : chosen ? ed.chosenSize : lastEditSize(editKind()), {fromMemory:!chosen});
   } finally {
     if (session === ed) setEditBusy(false);
@@ -3451,16 +3461,19 @@ function rotateEdit(step) {
   ed.quarter = (ed.quarter + step + 4) % 4;
   layoutEditor();
 }
+// size: also count the Size and Quality sliders (both are set again after a trip to another app).
 const editChanged = ({size = true} = {}) => {
   const [bw, bh] = frameOf(), crop = ed.crop;
-  return !!(ed.quarter || ed.angle || (size && ed.size) || crop.x > .5 || crop.y > .5 || bw - crop.w > .5 || bh - crop.h > .5);
+  return !!(ed.quarter || ed.angle || (size && (ed.size || ed.chosenQuality !== undefined && ed.quality !== USUAL_QUALITY))
+    || crop.x > .5 || crop.y > .5 || bw - crop.w > .5 || bh - crop.h > .5);
 };
+const editQuality = () => ed.quality || USUAL_QUALITY;
 const sizeScale = () => {
   const long = Math.max(ed.crop.w, ed.crop.h);
   return ed.size && ed.size < long ? ed.size / long : 1;
 };
 const sizeDims = (scale = sizeScale()) => `${Math.round(ed.crop.w * scale)} × ${Math.round(ed.crop.h * scale)}`;
-const estimateKey = () => [ed.quarter, ed.angle, ed.size, ...['x','y','w','h'].map(side => Math.round(ed.crop[side]))].join();
+const estimateKey = () => [ed.quarter, ed.angle, ed.size, editQuality(), ...['x','y','w','h'].map(side => Math.round(ed.crop[side]))].join();
 // The Size slider follows the crop: its stops go up to the crop's own size.
 function updateSizeControl() {
   const long = Math.max(ed.crop.w, ed.crop.h);
@@ -3473,6 +3486,11 @@ function updateSizeControl() {
   const bytes = changed ? ed.estimates.get(estimateKey()) : ed.source.size;
   byId('size-dims').textContent = sizeDims();
   byId('size-bytes').textContent = bytes !== undefined ? `${changed ? '≈ ' : ''}${formatBytes(bytes)}` : '…';
+  const quality = editQuality();
+  byId('quality-range').value = Math.max(0, QUALITY_STOPS.indexOf(quality));
+  byId('quality-value').textContent = `${Math.round(quality * 100)}%`;
+  // A remembered quality waits for a crop, turn or size before it is used.
+  byId('quality-note').textContent = quality === USUAL_QUALITY ? 'usual' : changed ? '' : 'if saved';
 }
 function describeEdit(message = '') {
   if (!ed) return;
@@ -3484,11 +3502,11 @@ function describeEdit(message = '') {
   }
   updateSizeControl();
   info.textContent = message || [ed.note, ed.sizeNote].filter(Boolean).join(' ') || (ed.view === 'detail'
-    ? 'The photo at the chosen size, close up. Pinch or double-tap to zoom, drag to look around; hold Original to compare.'
-    : 'Drag the corners or edges to crop. To judge the detail a size keeps, look closer: 1:1, pinch or double-tap.');
+    ? 'The photo at the chosen size and quality, close up. Pinch or double-tap to zoom, drag to look around; hold Original to compare.'
+    : 'Drag the corners or edges to crop. To judge the detail a size and quality keep, look closer: 1:1, pinch or double-tap.');
   settleSize();
 }
-// The edited photo at full quality (or the chosen size) as a JPEG.
+// The edited photo at full size (or the chosen size) as a JPEG at the chosen quality.
 // decoded: the full-size photo when it is already decoded (for the 1:1 view).
 async function renderEdit(decoded = null, scale = sizeScale()) {
   const {crop, W, H} = ed, [bw, bh] = frameOf();
@@ -3505,7 +3523,7 @@ async function renderEdit(decoded = null, scale = sizeScale()) {
     context.translate(bw / 2 - crop.x, bh / 2 - crop.y);
     context.rotate(turnOf());
     context.drawImage(bitmap, -W / 2, -H / 2, W, H);
-    return await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not encode the photo')), 'image/jpeg', .92));
+    return await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not encode the photo')), 'image/jpeg', editQuality()));
   } finally {
     if (!decoded) bitmap.close();
   }
@@ -3640,6 +3658,8 @@ byId('edit-reset').onclick = () => {
   if (!ed?.preview || ed.busy) return;
   setView('fit');
   delete ed.chosenSize;
+  delete ed.chosenQuality;
+  ed.quality = USUAL_QUALITY;
   // Back to the photo as the editor opened on it, which also undoes a trip to another app.
   ed.unchanged = ed.startUnchanged;
   if (ed.source !== ed.original) loadEditSource(ed.original, {usual:false}).catch(console.error);
@@ -3851,7 +3871,7 @@ async function drawDetail(jpeg) {
   let source = low;
   // JPEG compression shows only where the resized photo's pixels are larger than the screen's.
   if (jpeg && !ed.compare && target < zoom && image === ed.full && editChanged()) {
-    const blob = await new Promise(resolve => low.toBlob(resolve, 'image/jpeg', .92));
+    const blob = await new Promise(resolve => low.toBlob(resolve, 'image/jpeg', editQuality()));
     const decoded = blob && await createImageBitmap(blob).catch(() => null);
     if (token !== detailToken || ed?.view !== 'detail') {
       decoded?.close();
@@ -3909,6 +3929,14 @@ byId('size-range').oninput = event => {
     else drawEditor();
   });
 };
+// Quality changes only the JPEG compression: the close-up shows it once the slider rests.
+byId('quality-range').oninput = event => {
+  if (!ed?.preview || ed.busy) return;
+  ed.quality = QUALITY_STOPS[Number(event.target.value)] || USUAL_QUALITY;
+  ed.chosenQuality = ed.quality;
+  endCompare();
+  describeEdit();
+};
 // Hold to see the photo as it is now.
 const compareButton = byId('edit-compare');
 function setCompare(on) {
@@ -3937,6 +3965,7 @@ byId('edit-done').onclick = async () => {
   const session = ed;
   // What the slider was set to, even where this photo was smaller: the next larger one gets it.
   if (ed.chosenSize !== undefined) try { localStorage.setItem(`artseen-edit-size-${editKind()}`, String(ed.chosenSize)); } catch {}
+  if (ed.chosenQuality !== undefined) try { localStorage.setItem(`artseen-edit-quality-${editKind()}`, String(ed.chosenQuality)); } catch {}
   if (!editChanged()) {
     ed.result = ed.source === ed.original ? null : ed.source;
     editDialog.close();
