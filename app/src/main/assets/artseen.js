@@ -14,6 +14,22 @@ const field = (form, name) => form.elements.namedItem(name);
 const id = () => globalThis.crypto?.randomUUID?.() || `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+// Web addresses in plain text (a description) as links that open outside the app; the rest escaped.
+// http(s):// or www. not inside a word or an email address; a pair of brackets can be part of one
+// (Wikipedia), a full stop or comma after it is not. Each step takes one character or one bracket
+// pair, which never start alike, so a long near-miss cannot make it slow.
+const LINK_IN_TEXT = /(?<![\p{L}\p{N}@.\/-])(?:https?:\/\/|www\.)(?:[^\s<>()"“”]|\([^\s<>()"“”]{0,500}\)){1,2048}/giu;
+function linkedText(value) {
+  const text = String(value ?? '');
+  let html = '', from = 0;
+  for (const match of text.matchAll(LINK_IN_TEXT)) {
+    const address = match[0].replace(/[.,;:!?'’]+$/, ''), href = /^www\./i.test(address) ? `https://${address}` : address;
+    if (/^(?:https?:\/\/|www\.)$/i.test(address)) continue;
+    html += `${escapeHtml(text.slice(from, match.index))}<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(address)}</a>`;
+    from = match.index + address.length;
+  }
+  return html + escapeHtml(text.slice(from));
+}
 const textKey = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const count = (n, singular, plural = singular + 's') => `${n} ${n === 1 ? singular : plural}`;
 const groupName = type => type === 'session' ? 'gallery visit' : 'collection';
@@ -3128,7 +3144,7 @@ function openView(work) {
     <div class="row view-actions">${cover && globalThis.ArtseenNative ? `<button type="button" data-share="1" aria-label="Share this photo" title="Share this photo">${icon('share')}Share</button>
       <button type="button" data-search="1" aria-label="Search the web for this photo" title="Search the web for this photo">${icon('search')}Search</button>` : ''}
       ${noteButton(work)}</div>
-    ${work.description ? `<p class="view-text">${escapeHtml(work.description)}</p>` : '<p class="subtle">No description yet.</p>'}
+    ${work.description ? `<p class="view-text">${linkedText(work.description)}</p>` : '<p class="subtle">No description yet.</p>'}
     ${notesSection({work})}
     <dl class="meta">
       ${artistOf(work) ? '' : '<dt>Artist</dt><dd><span class="subtle">Not filled in</span></dd>'}
