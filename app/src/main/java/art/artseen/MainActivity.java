@@ -108,6 +108,8 @@ public final class MainActivity extends Activity {
     private volatile boolean appChooserRequested;
     // Names of shared photos copied into sharedDirectory(), waiting for the page to take them.
     private final List<String> sharedWaiting = new ArrayList<>();
+    // Set by the page's Cancel while shared photos are still being copied.
+    private volatile boolean shareCancelled;
     /** Photos written for a multi-photo share, waiting for {@code sharePhotos}. */
     private final ArrayList<Uri> shareQueue = new ArrayList<>();
     // The backup file being written (Export archive); the page streams it in pieces.
@@ -288,7 +290,11 @@ public final class MainActivity extends Activity {
         if (uris.isEmpty()) return;
         new Thread(() -> {
             List<String> names = new ArrayList<>();
+            int count = uris.size(), done = 0;
+            shareCancelled = false;
+            reportShare(0, count);
             for (Uri uri : uris) {
+                if (shareCancelled) break;
                 String type = getContentResolver().getType(uri);
                 String extension = type != null && type.endsWith("png") ? ".png"
                         : type != null && type.endsWith("webp") ? ".webp" : ".jpg";
@@ -309,6 +315,15 @@ public final class MainActivity extends Activity {
                     Log.w("artseen", "Could not copy a shared photo", failure);
                     if (target.exists() && !target.delete()) Log.w("artseen", "Could not delete " + target);
                 }
+                reportShare(++done, count);
+            }
+            if (shareCancelled) {
+                for (String name : names) {
+                    File copied = new File(sharedDirectory(), name);
+                    if (copied.exists() && !copied.delete()) Log.w("artseen", "Could not delete " + copied);
+                }
+                reportShare(-1, count);
+                return;
             }
             runOnUiThread(() -> {
                 if (names.size() < uris.size()) {
@@ -321,6 +336,13 @@ public final class MainActivity extends Activity {
                 web.evaluateJavascript("window.artseenShared && artseenShared()", null);
             });
         }, "artseen-share").start();
+    }
+
+    // How far copying shared photos has got (done -1: stopped after Cancel), for the page's progress window.
+    private void reportShare(int done, int total) {
+        runOnUiThread(() -> {
+            if (web != null) web.evaluateJavascript("window.artseenReceiving && artseenReceiving(" + done + "," + total + ")", null);
+        });
     }
 
     private boolean granted(String permission) {
@@ -499,7 +521,13 @@ public final class MainActivity extends Activity {
             clearCapture(captured);
             finishSelection(captured ? new Uri[]{result} : null);
         } else if (requestCode == PICK_IMAGES) {
-            finishSelection(resultCode == RESULT_OK ? selectedImages(data) : null);
+            Uri[] picked = resultCode == RESULT_OK ? selectedImages(data) : null;
+            // The page gets the photos only after the WebView has looked each one up, which takes a while
+            // for hundreds: tell it how many are coming, so it can say so at once.
+            if (picked != null && picked.length > 1 && web != null) {
+                web.evaluateJavascript("window.artseenPicked && artseenPicked(" + picked.length + ")", null);
+            }
+            finishSelection(picked);
         } else if (requestCode == EDIT_PHOTO) {
             String key = editKey;
             File file = editFile;
@@ -1084,6 +1112,11 @@ public final class MainActivity extends Activity {
             synchronized (shareQueue) {
                 shareQueue.clear();
             }
+        }
+
+        @JavascriptInterface
+        public void cancelShared() {
+            shareCancelled = true;
         }
 
         @JavascriptInterface

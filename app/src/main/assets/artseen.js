@@ -2160,31 +2160,102 @@ function addPhotos(input) {
   input.value = '';
   return importFiles(files, photoTarget, fromCamera);
 }
+// ---- Adding many photos takes a while (each is opened once to check it is a photo and read its date
+// and place), so a progress window shows from the moment they are chosen until they are saved.
+const PICK_WAIT_MS = 60000, IMPORT_AT_ONCE = 2;
+let importRuns = 0, pickWait = null, skipPicked = 0;
+// The Android app says how many photos were picked before the page gets them: the WebView looks each
+// one up first, which takes seconds for hundreds.
+globalThis.artseenPicked = total => {
+  const run = importRuns;
+  setTimeout(() => {
+    if (importRuns !== run || reading || writing || progressDialog.open) return;
+    progress(`Opening ${count(total,'photo')}…`, 0, 0);
+    pickWait = setTimeout(() => { if (importRuns === run) endPickWait(); }, PICK_WAIT_MS);
+  }, 300);
+};
+function endPickWait() {
+  clearTimeout(pickWait);
+  pickWait = null;
+  if (progressDialog.open) progressDialog.close();
+}
+// Photos shared from another app are copied by the Android app first: done of total so far, -1 after Cancel.
+let receiving = null, receiveCancelled = false;
+globalThis.artseenReceiving = (done, total) => {
+  if (done < 0) {
+    receiveCancelled = false;
+    return;
+  }
+  if (receiveCancelled || reading || writing) return;
+  receiving ||= {started:Date.now()};
+  if (progressDialog.open || Date.now() - receiving.started >= 300) {
+    progress(total > 1 ? `Receiving photo ${Math.min(done + 1, total)} of ${total}…` : 'Receiving the photo…', done, total);
+  }
+};
 // target: 'new' (a new artwork), 'draft' (the open artwork form) or 'pool' (the open visit's photos to sort).
 async function importFiles(files, target, fromCamera = false) {
-  if (!files.length || reading || writing) return;
+  const waited = !!pickWait;
+  importRuns++;
+  clearTimeout(pickWait);
+  pickWait = null;
+  // Cancelled while the WebView was still handing over the picked photos.
+  if (skipPicked && Date.now() < skipPicked) {
+    skipPicked = 0;
+    return;
+  }
+  skipPicked = 0;
+  if (!files.length || reading || writing) {
+    if (waited && progressDialog.open) progressDialog.close();
+    return;
+  }
   if (target === 'new') {
     openArt();
     target = 'draft';
+    // The artwork form opened over the progress window: it comes back on top below.
+    if (progressDialog.open) progressDialog.close();
   }
   reading = true;
+  cancelled = false;
   if (target === 'draft') setBusy(artForm,true);
   error(byId('art-error'));
   const added = [], failed = [];
+  const started = Date.now(), showAfter = waited ? 0 : 300;
   try {
-    for (const file of files) {
-      const img = new Image();
-      img.src = photoUrl(file);
-      try {
-        await img.decode();
-        // Keep photo bytes independent of the picker URI and camera cache.
-        const buffer = await file.arrayBuffer();
-        added.push({id:id(),blob:new Blob([buffer], {type:file.type}),added:Date.now(),work:'',...readExif(buffer)});
-      } catch {
-        failed.push(file.name);
-      } finally {
-        releasePhoto(file);
+    // Two at a time: opening a photo is mostly decoding it, and phones have several cores. Kept in the
+    // order they were chosen.
+    const results = new Array(files.length);
+    let next = 0, done = 0;
+    const show = () => {
+      if (files.length > 1 && (progressDialog.open || Date.now() - started >= showAfter)) {
+        progress(`Adding photo ${Math.min(done + 1, files.length)} of ${files.length}…`, done, files.length);
       }
+    };
+    await Promise.all(Array.from({length:Math.min(IMPORT_AT_ONCE, files.length)}, async () => {
+      while (next < files.length && !cancelled) {
+        const index = next++, file = files[index];
+        show();
+        const img = new Image();
+        img.src = photoUrl(file);
+        try {
+          await img.decode();
+          // Keep photo bytes independent of the picker URI and camera cache.
+          const buffer = await file.arrayBuffer();
+          results[index] = {id:id(),blob:new Blob([buffer], {type:file.type}),added:Date.now(),work:'',...readExif(buffer)};
+        } catch {
+          results[index] = {failed:file.name};
+        } finally {
+          releasePhoto(file);
+        }
+        done++;
+      }
+    }));
+    for (const result of results) {
+      if (result?.failed) failed.push(result.failed);
+      else if (result) added.push(result);
+    }
+    if (cancelled) {
+      status('Cancelled: no photos added');
+      return;
     }
     const problem = failed.length ? `Could not open ${failed.join(', ')}. Try JPEG, PNG or WebP.` : '';
     if (target === 'draft') {
@@ -2198,6 +2269,7 @@ async function importFiles(files, target, fromCamera = false) {
       const list = added.map(photo => ({...photo,kind:'art',session}));
       const fresh = new Set(list.map(photo => photo.id));
       assignBatches([...unsorted(session), ...list].sort(byTime), fresh);
+      if (progressDialog.open) progress(`Saving ${count(list.length,'photo')}…`, 0, 0, false);
       await savePhotos(list);
       intakeOpen = true;
       refreshIntake();
@@ -2209,6 +2281,8 @@ async function importFiles(files, target, fromCamera = false) {
     status('Could not save the photos. Check available storage and try again.');
   } finally {
     reading = false;
+    cancelled = false;
+    if (progressDialog.open) progressDialog.close();
     if (target === 'draft') setBusy(artForm,false);
   }
   if (target === 'draft') readLabels();
@@ -2633,7 +2707,16 @@ let sharedFiles = [];
 globalThis.artseenShared = async () => {
   if (!db || !globalThis.ArtseenNative?.takeShared) return;
   const names = JSON.parse(globalThis.ArtseenNative.takeShared() || '[]');
-  if (!names.length) return;
+  const wasReceiving = receiving;
+  receiving = null;
+  if (receiveCancelled) {
+    receiveCancelled = false;
+    return;
+  }
+  if (!names.length) {
+    if (wasReceiving && progressDialog.open && !reading && !writing) progressDialog.close();
+    return;
+  }
   const files = (await Promise.all(names.map(async name => {
     try {
       const response = await fetch(`/shared/${encodeURIComponent(name)}`);
@@ -2645,6 +2728,7 @@ globalThis.artseenShared = async () => {
       return null;
     }
   }))).filter(Boolean);
+  if (wasReceiving && progressDialog.open && !reading && !writing) progressDialog.close();
   if (!files.length) return;
   // In the photo editor (back from Snapseed, say, with Share → artseen): the shared photo replaces
   // the one being edited, keeping its date, place and role in the artwork.
@@ -2673,7 +2757,13 @@ byId('share-options').onclick = async event => {
     importFiles(files, 'new');
     return;
   }
-  const info = await Promise.all(files.map(async file => readExif(await file.arrayBuffer())));
+  if (files.length > 20) progress(`Reading the dates of ${count(files.length,'photo')}…`, 0, 0, false);
+  let info;
+  try {
+    info = await Promise.all(files.map(async file => readExif(await file.arrayBuffer())));
+  } finally {
+    if (progressDialog.open) progressDialog.close();
+  }
   const times = info.map(item => item.taken).filter(Boolean);
   const date = times.length ? localDate(Math.min(...times)) : localDate(Date.now());
   const place = strip(photoPlace(info));
@@ -5080,8 +5170,10 @@ globalThis.artseenExportReady = ready => {
 let cancelled = false;
 const progressDialog = byId('progress-dialog');
 // total 0: a moving bar, for work whose length is not known (such as opening a large file).
-function progress(text, done, total) {
+// cancellable false: a step that cannot be stopped halfway (saving), with Cancel greyed out.
+function progress(text, done, total, cancellable = true) {
   byId('progress-text').textContent = text;
+  byId('progress-cancel').disabled = !cancellable;
   const bar = byId('progress-bar');
   if (total > 0) {
     bar.max = total;
@@ -5094,10 +5186,27 @@ function progress(text, done, total) {
     progressDialog.showModal();
   }
 }
-byId('progress-cancel').onclick = () => {cancelled = true;};
+function cancelProgress() {
+  if (byId('progress-cancel').disabled) return;
+  cancelled = true;
+  // Still waiting for picked photos, or for shared ones being copied: nothing else will close the window.
+  if (pickWait) {
+    skipPicked = Date.now() + PICK_WAIT_MS;
+    endPickWait();
+  }
+  if (receiving) {
+    receiving = null;
+    receiveCancelled = true;
+    globalThis.ArtseenNative?.cancelShared?.();
+    progressDialog.close();
+    status('Cancelled: no photos added');
+  }
+}
+byId('progress-cancel').onclick = cancelProgress;
+progressDialog.addEventListener('close', () => { byId('progress-cancel').disabled = false; });
 progressDialog.addEventListener('cancel', event => {
   event.preventDefault();
-  cancelled = true;
+  cancelProgress();
 });
 const photoFile = photo => `photos/${photo.id}${{'image/png':'.png','image/webp':'.webp'}[photo.blob.type] || '.jpg'}`;
 const exportMenu = byId('export-menu');
