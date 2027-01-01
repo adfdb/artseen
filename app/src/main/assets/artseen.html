@@ -290,6 +290,9 @@ fieldset{margin:0;border:1px solid var(--line);border-radius:7px}
 .send-body{display:grid;gap:14px}
 .send-body label:has(textarea){display:grid;gap:6px}
 #send-note-list{display:grid;gap:2px}
+/* The tick box sits on the note's first line, not in the middle of the title and date. */
+#send-note-list .check{align-items:flex-start;padding-block:4px}
+#send-note-list .check input{flex:none;height:13px;margin-block:0;margin-top:calc((1.5em - 13px) / 2);margin-top:calc((1lh - 13px) / 2)}
 #send-note-list .check > span{display:grid;gap:1px}
 #send-note-list .subtle{font-size:12px}
 #send-length:empty{display:none}
