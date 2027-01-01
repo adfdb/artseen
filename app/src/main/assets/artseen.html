@@ -83,7 +83,10 @@ h3{font:22px Georgia,serif;letter-spacing:-.03em}
 .group-lead .caption{margin-top:6px}
 .group-lead .icon-btn{flex:none;margin-top:2px}
 main:not(.tab-page){padding-top:clamp(10px,2.5vw,32px)}
-main:not(.tab-page) > .back{margin-bottom:6px;min-height:36px}
+/* Back to the list, and inside a visit the arrows to the next visit up or down it. */
+.page-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.page-nav .back{margin-bottom:0;min-height:36px}
+.visit-stepper .icon-btn{width:40px;min-width:40px;height:40px;min-height:40px}
 .tools{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:16px 0 20px}
 .tick{display:none;position:absolute;z-index:1;top:8px;left:8px;width:26px;height:26px;border-radius:50%;border:2px solid white;background:#1d1d1b66;box-shadow:0 1px 4px #0006}
 .selecting .tick{display:block}

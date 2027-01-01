@@ -1781,7 +1781,8 @@ function render() {
   const action = active && !active.builtin ? `<button class="icon-btn" data-action="group" aria-label="Edit ${kind}" title="Edit ${kind}">${icon('edit')}</button>` : '';
   const main = byId('main');
   main.classList.toggle('tab-page', !active);
-  main.innerHTML = `${active ? `<button class="back" data-action="back">${icon('back')}All ${view === 'session' ? 'visits' : 'collections'}</button>` : ''}
+  main.innerHTML = `${active ? `<div class="page-nav"><button class="back" data-action="back">${icon('back')}All ${view === 'session' ? 'visits' : 'collections'}</button>
+    ${active.type === 'session' ? visitStepper(active) : ''}</div>` : ''}
     ${leadHtml(escapeHtml(title), subtitle, action, active ? null : true)}
     ${active ? '' : restoreOffer()}
     ${view === 'archive' && !active ? backupReminder() + suggestionList() : ''}
@@ -1801,6 +1802,50 @@ function render() {
   byId('samples').hidden = !works.some(work => work.sample);
   updateStorageNote();
 }
+// Inside a visit, the arrows (or a swipe across the page) go to the visit above or below it in the list of visits.
+function visitNeighbours(visit) {
+  const list = groups.filter(group => group.type === 'session').sort(byListOrder), at = list.indexOf(visit);
+  return {list, at, newer:list[at - 1], older:list[at + 1]};
+}
+function visitStepper(visit) {
+  const {list, at, newer, older} = visitNeighbours(visit);
+  if (list.length < 2) return '';
+  const arrow = (step, other, word) => `<button type="button" class="icon-btn" data-visit-step="${step}" ${other
+    ? `aria-label="${word} visit: ${escapeHtml(visitLabel(other))}" title="${escapeHtml(visitLabel(other))}"` : `aria-label="No ${word.toLowerCase()} visit" disabled`}>${icon(step < 0 ? 'prev' : 'next')}</button>`;
+  return `<div class="stepper visit-stepper">${arrow(-1, newer, 'Newer')}<span>${at + 1} of ${list.length}</span>${arrow(1, older, 'Older')}</div>`;
+}
+function stepVisit(step) {
+  const visit = openVisit(), around = visit && visitNeighbours(visit);
+  const next = around?.list[around.at + step];
+  if (!next) return;
+  navigate('session', next.id);
+  scrollTo(0, 0);
+  animateSwipe(byId('main'), step);
+}
+byId('main').addEventListener('click', event => {
+  const step = Number(event.target.closest('[data-visit-step]')?.dataset.visitStep);
+  if (step) stepVisit(step);
+});
+// A swipe anywhere on a visit's page, including the empty space under a short one. Not from the screen's
+// edges (Android's back gesture starts there), not in a field, the tab bar, the app menu or an open
+// dialog (an artwork), and not while selecting artworks or with text selected.
+const SWIPE_EDGE = 32;
+let visitTouch = null;
+document.addEventListener('touchstart', event => {
+  const touch = event.touches[0];
+  visitTouch = event.touches.length === 1 && openVisit() && !selecting && !document.querySelector('dialog[open]')
+    && touch.clientX > SWIPE_EDGE && touch.clientX < innerWidth - SWIPE_EDGE
+    && !event.target.closest?.('input,textarea,select,[contenteditable],dialog,nav,#app-menu,#select-bar,#capture')
+    ? {x:touch.clientX,y:touch.clientY,time:Date.now()} : null;
+}, {passive:true});
+document.addEventListener('touchcancel', () => { visitTouch = null; }, {passive:true});
+document.addEventListener('touchend', event => {
+  const touch = event.changedTouches[0], start = visitTouch;
+  visitTouch = null;
+  if (!start || !touch || event.touches.length || selecting || String(getSelection()).trim()) return;
+  const step = swipeDirection(touch.clientX - start.x, touch.clientY - start.y, Date.now() - start.time);
+  if (step) stepVisit(step);
+}, {passive:true});
 // Photos a visit or collection can use as its cover: artwork photos first, then photos still to sort.
 function coverChoices(group) {
   const members = works.filter(work => inGroup(work,group)).sort((a,b) => b.added - a.added);
@@ -1848,6 +1893,8 @@ function cycleGroupLayout() {
   const index = GROUP_LAYOUTS.findIndex(([key]) => key === groupLayout);
   setGroupLayout(GROUP_LAYOUTS[(index + 1) % GROUP_LAYOUTS.length][0]);
 }
+// Visits and collections as their page lists them: newest first, then by name.
+const byListOrder = (a, b) => b.date?.localeCompare(a.date || '') || a.name.localeCompare(b.name);
 function groupList() {
   const members = new Map(), waitingIn = new Map();
   const add = (map, key) => map.set(key, (map.get(key) || 0) + 1);
@@ -1856,7 +1903,7 @@ function groupList() {
     work.collections.forEach(key => add(members, key));
   }
   for (const photo of photos.values()) if (photo.session && !photo.work) add(waitingIn, photo.session);
-  const entries = groups.filter(group => group.type === view).sort((a,b) => b.date?.localeCompare(a.date || '') || a.name.localeCompare(b.name));
+  const entries = groups.filter(group => group.type === view).sort(byListOrder);
   const liked = view === 'collection' ? works.filter(work => work.liked).length : 0;
   if (liked) {
     entries.unshift(LIKED);
