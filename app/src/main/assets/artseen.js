@@ -1093,17 +1093,26 @@ function updateSelectBar() {
 const markedWorks = () => works.filter(work => marked.has(work.id));
 // Long-press on a card starts selecting with that card.
 let pressTimer = null, pressStart = null;
+// A photo to sort works the same way: a tap shows it large, a long-press starts selecting photos.
 byId('main').addEventListener('pointerdown', event => {
-  const key = event.target.closest('.work')?.dataset.art;
-  if (!key || selecting || event.button > 0) return;
+  const key = event.target.closest('.work')?.dataset.art, pick = event.target.closest('[data-pick]')?.dataset.pick;
+  if (event.button > 0 || !(key ? !selecting : pick && !selected.length)) return;
   pressStart = {x:event.clientX,y:event.clientY};
   clearTimeout(pressTimer);
   pressTimer = setTimeout(() => {
     pressTimer = null;
-    pressedLong = true;
+    // For a photo, which one: the grid is drawn again, so the lifted finger's click may never come,
+    // and a quick tap on another photo must still select it.
+    pressedLong = key ? true : pick;
     navigator.vibrate?.(30);
-    startSelecting(key);
-    status('Selecting: tap more artworks, or Done to stop.');
+    if (key) {
+      startSelecting(key);
+      status('Selecting: tap more artworks, or Done to stop.');
+    } else {
+      selected = [pick];
+      refreshIntake();
+      status('Selecting: tap more photos, or Clear selection to stop.');
+    }
   }, 650);
 });
 byId('main').addEventListener('pointermove', event => {
@@ -1119,7 +1128,7 @@ for (const type of ['pointerup','pointercancel']) byId('main').addEventListener(
   setTimeout(() => {pressedLong = false;}, 400);
 });
 byId('main').addEventListener('contextmenu', event => {
-  if (event.target.closest('.work')) event.preventDefault();
+  if (event.target.closest('.work,[data-pick]')) event.preventDefault();
 });
 // Asks for a name, with earlier names suggested as you type.
 const nameDialog = byId('name-dialog');
@@ -1619,7 +1628,7 @@ function intake(session) {
     <summary><h3>Photos to sort · ${total}</h3></summary>
     ${total ? `
     ${labelling ? `<p class="subtle" aria-live="polite">Reading labels ${labelling.done} of ${labelling.total}…</p>`
-      : `<p class="subtle">Grouped into ${count(batches.length,'artwork')} by when you took them. Tap photos to select them: make them an artwork or add them to one, move them into a new group, mark the label photos so their text becomes the title, or delete them.</p>`}
+      : `<p class="subtle">Grouped into ${count(batches.length,'artwork')} by when you took them. Tap a photo to see it large and swipe through them all. Press and hold to select photos, then tap more: make them an artwork or add them to one, move them into a new group, mark the label photos so their text becomes the title, or delete them.</p>`}
     ${chosen.length ? `<div class="row"><button class="primary" data-action="new-from-selected" ${busy}>New artwork</button>
       <button data-action="add-to-artwork" ${busy}>Add to artwork…</button>
       <button data-action="split" ${busy}>Make new group</button>
@@ -3432,6 +3441,16 @@ function showPhoto(list, index, alt, direction = 0, from = null) {
   setZoom(1, 0, 0);
   byId('photo-stepper').hidden = list.length < 2;
   byId('photo-position').textContent = `${index + 1} / ${list.length}`;
+  // Photos to sort: all of the visit's, across its groups, each with a Select switch.
+  const sorting = photoSorting && list === photoSorting.list;
+  byId('photo-select').hidden = !sorting;
+  for (const key of ['photo-share','photo-search']) byId(key).hidden = sorting || !globalThis.ArtseenNative;
+  byId('zoom-hint').textContent = sorting ? SORT_HINT : VIEW_HINT;
+  if (sorting) {
+    const group = photoSorting.groupOf.get(shownPhoto.id);
+    if (photoSorting.groups > 1) byId('photo-position').insertAdjacentHTML('beforeend', `<small>group ${Number(group) + 1} of ${Number(photoSorting.groups)}</small>`);
+    showPhotoPicked();
+  }
   animateSwipe(image, direction);
   if (!dialog.open) {
     dialog.classList.remove('bare');
@@ -3449,6 +3468,29 @@ function showPhoto(list, index, alt, direction = 0, from = null) {
     }
   });
 }
+const VIEW_HINT = 'Pinch or double-tap to zoom, drag to look around, swipe for the next photo. Tap to hide the buttons.';
+const SORT_HINT = 'Swipe through all the photos to sort, whatever their group. Select the ones that make an artwork.';
+let photoSorting = null;
+function showSortPhoto(key) {
+  const batches = batchesOf(scope), list = batches.flat(), groupOf = new Map();
+  batches.forEach((batch, index) => batch.forEach(photo => groupOf.set(photo.id, index)));
+  const index = list.findIndex(photo => photo.id === key);
+  if (index < 0) return;
+  photoSorting = {list, groupOf, groups:batches.length};
+  showPhoto(list, index, 'Photo to sort');
+}
+function showPhotoPicked() {
+  const on = selected.includes(shownPhoto?.id), button = byId('photo-select');
+  button.setAttribute('aria-pressed', String(on));
+  button.querySelector('span').textContent = on ? 'Selected' : 'Select';
+}
+byId('photo-select').onclick = () => {
+  const key = shownPhoto?.id;
+  if (!key || !photos.get(key) || photos.get(key).work) return;
+  selected = selected.includes(key) ? selected.filter(item => item !== key) : [...selected,key];
+  refreshIntake();
+  showPhotoPicked();
+};
 function stepPhoto(step) {
   const next = photoIndex + step;
   if (next >= 0 && next < photoList.length) showPhoto(photoList, next, photoAlt, step);
@@ -3530,6 +3572,7 @@ frame.addEventListener('wheel', event => {
 byId('photo-search').onclick = event => searchWeb(shownPhoto, event.currentTarget);
 byId('photo-share').onclick = event => sendPhoto(shownPhoto, event.currentTarget);
 byId('photo-dialog').addEventListener('close', () => {
+  photoSorting = null;
   clearTimeout(zoom.tapTimer);
   zoom.pointers.clear();
   zoom.gesture = null;
@@ -6566,8 +6609,11 @@ byId('main').onclick = event => {
   if (action === 'save-all') saveAllBatches();
   if (group) navigate(view,group);
   if (pick) {
-    selected = selected.includes(pick) ? selected.filter(key => key !== pick) : [...selected,pick];
-    refreshIntake();
+    if (pressedLong === pick) pressedLong = false;
+    else if (selected.length) {
+      selected = selected.includes(pick) ? selected.filter(key => key !== pick) : [...selected,pick];
+      refreshIntake();
+    } else showSortPhoto(pick);
   }
   if (action === 'back') navigate(view);
   if (action === 'group') openGroup(groups.find(item => item.id === scope));

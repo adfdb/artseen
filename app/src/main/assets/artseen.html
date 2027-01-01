@@ -133,8 +133,9 @@ details.intake[open] > summary{margin-bottom:12px}
 .suggestion p{flex:1;min-width:200px}
 .intake + h3{margin-bottom:10px}
 .pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
-.pool button{position:relative;display:block;padding:0;border:3px solid transparent;border-radius:6px;overflow:hidden;aspect-ratio:1;background:var(--well)}
-.pool img{display:block;width:100%;height:100%;object-fit:cover}
+.pool button{position:relative;display:block;padding:0;border:3px solid transparent;border-radius:6px;overflow:hidden;aspect-ratio:1;background:var(--well);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pool img{display:block;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none}
 .pool [aria-pressed="true"]{border-color:var(--blue)}
 .badge{position:absolute;left:4px;top:4px;background:var(--yellow);color:var(--ink);border-radius:20px;padding:1px 8px;font-size:12px}
 .batches{display:grid;gap:12px}
@@ -246,6 +247,11 @@ textarea{resize:vertical}
 #photo-dialog .dialog-head button{background:#1d1d1b99;color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 #photo-dialog .dialog-head button:hover{background:#1d1d1bcc}
 #photo-dialog .stepper span{color:#fff;text-shadow:0 1px 3px #000}
+#photo-position{text-align:center;line-height:1.25}
+#photo-position small{display:block;font-size:12px;opacity:.85}
+#photo-dialog .dialog-head .row{flex-wrap:nowrap}
+#photo-select{padding-inline:12px;gap:6px}
+#photo-dialog .dialog-head #photo-select[aria-pressed="true"]{background:var(--blue)}
 #photo-dialog .dialog-head .row{margin-left:auto}
 .zoom-hint{position:absolute;left:0;right:0;bottom:0;z-index:2;margin:0;padding:28px 16px calc(12px + env(safe-area-inset-bottom));
   font-size:13px;text-align:center;color:#fffc;background:linear-gradient(#0000,#0009);pointer-events:none;transition:opacity .2s}
@@ -862,9 +868,9 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 </dialog>
 <dialog id="photo-dialog" aria-label="Artwork photo">
 <div class="dialog-head"><div class="stepper" id="photo-stepper"><button type="button" class="icon-btn" data-photo-step="-1" aria-label="Previous photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-prev"/></svg></button>
-<span id="photo-position"></span><button type="button" class="icon-btn" data-photo-step="1" aria-label="Next photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-next"/></svg></button></div><div class="row"><button type="button" id="photo-share" data-native hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>Share</button><button type="button" id="photo-search" data-native hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg>Search the web</button><button type="button" class="close icon-btn" aria-label="Close photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div></div>
+<span id="photo-position"></span><button type="button" class="icon-btn" data-photo-step="1" aria-label="Next photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-next"/></svg></button></div><div class="row"><button type="button" id="photo-select" aria-pressed="false" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-select"/></svg><span>Select</span></button><button type="button" id="photo-share" data-native hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>Share</button><button type="button" id="photo-search" data-native hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg>Search the web</button><button type="button" class="close icon-btn" aria-label="Close photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div></div>
 <div class="zoom-frame" id="zoom-frame"><img id="full-photo" alt="" draggable="false"></div>
-<p class="zoom-hint">Pinch or double-tap to zoom, drag to look around, swipe for the next photo. Tap to hide the buttons.</p>
+<p class="zoom-hint" id="zoom-hint">Pinch or double-tap to zoom, drag to look around, swipe for the next photo. Tap to hide the buttons.</p>
 </dialog>
 <dialog id="edit-dialog" aria-labelledby="edit-heading">
 <div class="dialog-head"><h2 id="edit-heading">Edit photo</h2><div class="row"><button type="button" id="edit-reset">Reset</button><button type="button" class="close icon-btn" aria-label="Close without changing the photo"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div></div>
