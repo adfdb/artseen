@@ -4975,6 +4975,7 @@ function insertNoteText(text) {
   const area = field(noteForm,'text');
   const start = area.selectionStart ?? area.value.length, end = area.selectionEnd ?? start;
   area.setRangeText(text, start, end, 'end');
+  area.dispatchEvent(new Event('input', {bubbles:true}));
 }
 // Paste: the Android app reads the clipboard itself; a browser asks for permission.
 byId('note-paste').onclick = async () => {
@@ -4997,6 +4998,117 @@ field(noteForm,'text').addEventListener('paste', event => {
   event.preventDefault();
   insertNoteText(cleaned);
 });
+// ---- Line breaks in the description and note boxes. In a text box a line ended with Enter looks
+// the same as one the box wrapped, so each hard break shows as a faint ↵. Text pasted from an email,
+// a PDF or a web page keeps that source's line ends; the breaks that look like such wrapping show
+// in blue, and Join lines takes them out so the text wraps to the screen. Nothing is joined without
+// that tap, and Undo puts the breaks back: a break the app misjudges is simply left alone.
+const WRAP_MIN = 45, WRAP_MAX = 160, QUICK_MARKS = 20000, MARKS_UP_TO = 100000;
+// Lines that start something of their own: list items, headings, quotes, tables, code fences.
+const OWN_LINE = /^\s*(?:[-*+•]\s|\d{1,9}[.)]\s|#{1,6}\s|>|\||\x60{3}|~{3})/;
+// The positions of the line breaks that look like wrapping. Text wrapped to a width breaks a line
+// only where the next word would not have fitted after it; the width is taken from the longest line.
+// A break after a full sentence needs that strictly; otherwise a little slack covers PDFs, whose
+// lines are as wide as their letters.
+function wrappedBreaks(text) {
+  const lines = text.split('\n'), starts = [], code = [];
+  let at = 0, fence = false;
+  for (const line of lines) {
+    starts.push(at);
+    at += line.length + 1;
+    const edge = /^\s*(\x60{3}|~{3})/.test(line);
+    code.push(fence || edge);
+    if (edge) fence = !fence;
+  }
+  const width = Math.max(0, ...lines.map(line => line.trim().length).filter((length, index) => !code[index] && length <= WRAP_MAX));
+  if (width < WRAP_MIN) return [];
+  const breaks = [];
+  for (let i = 1; i < lines.length; i++) {
+    const before = lines[i - 1].trim(), line = lines[i].trim();
+    if (!before || !line || code[i - 1] || code[i] || before.length > WRAP_MAX || line.length > WRAP_MAX) continue;
+    // Headings and table rows end where they end; so does a line ended the Markdown way, with two
+    // spaces or a backslash, and an indented line carries on a list item on purpose.
+    if (OWN_LINE.test(lines[i]) || /^\s{2}/.test(lines[i]) || /^\s{0,3}#{1,6}\s|^\s*\|/.test(lines[i - 1]) || / {2}$|\\$/.test(lines[i - 1])) continue;
+    const need = before.length + 1 + line.split(/\s/)[0].length;
+    const sentence = /[.!?:;]["'”’)\]]?$/.test(before) && /^[\p{Lu}\d"“'‘(]/u.test(line);
+    if (before.length >= 0.6 * width && need > (sentence ? width : 0.92 * width)) breaks.push({at:starts[i] - 1,sentence});
+  }
+  // Wrapping ends a line at the end of a sentence only now and then; when most of these breaks
+  // come after a full sentence, the text was written a sentence to a line, and those breaks stay.
+  const sentences = breaks.filter(item => item.sentence).length;
+  return breaks.filter(item => !item.sentence || sentences <= breaks.length / 2).map(item => item.at);
+}
+// The text with those breaks taken out: a space between the lines, or nothing after a word split with a hyphen.
+function joinBreaks(text, breaks) {
+  let joined = text;
+  for (const at of [...breaks].sort((a, b) => b - a)) {
+    const before = joined.slice(0, at).trimEnd(), after = joined.slice(at + 1).trimStart();
+    joined = /\p{L}-$/u.test(before) && /^\p{Ll}/u.test(after) ? before.slice(0, -1) + after : `${before} ${after}`;
+  }
+  return joined;
+}
+function watchLineBreaks(area) {
+  const box = area.closest('.text-box'), marks = box.querySelector('.text-marks');
+  const row = area.closest('label').nextElementSibling, button = row.querySelector('[data-join-lines]'), status = row.querySelector('.subtle');
+  let breaks = [], undo = null, frame = 0;
+  const show = () => {
+    frame = 0;
+    const text = area.value, long = text.length > MARKS_UP_TO;
+    breaks = long ? [] : wrappedBreaks(text);
+    if (long) marks.textContent = '';
+    else {
+      const joining = new Set(breaks);
+      let html = '', from = 0;
+      for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) {
+        html += `${escapeHtml(text.slice(from, at))}<i${joining.has(at) ? ' class="join"' : ''}></i>\n`;
+        from = at + 1;
+      }
+      // A zero-width space keeps a last empty line as tall as the box's.
+      marks.innerHTML = `${html}${escapeHtml(text.slice(from))}\u200b`;
+    }
+    follow();
+    row.hidden = !undo && !breaks.length;
+    button.textContent = undo ? 'Undo' : 'Join lines';
+    status.textContent = undo ? `${count(undo.joined,'line break')} taken out.`
+      : breaks.length ? `${breaks.length} blue ↵ look${breaks.length === 1 ? 's' : ''} like wrapping` : '';
+  };
+  // The marks scroll with the text, and leave room for the box's scroll bar where it takes any.
+  const follow = () => {
+    const bar = area.offsetWidth - area.clientWidth - 2;
+    marks.style.paddingRight = bar > 0 ? `calc(.75rem + ${bar}px)` : '';
+    marks.scrollTop = area.scrollTop;
+  };
+  // A long text is looked through again only once typing pauses.
+  const later = () => {
+    if (area.value.length <= QUICK_MARKS) frame ||= requestAnimationFrame(show);
+    else {
+      clearTimeout(frame);
+      frame = setTimeout(show, 400);
+    }
+  };
+  // The forms fill the box by setting its value, which fires no event.
+  const value = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+  Object.defineProperty(area, 'value', {configurable:true, get() { return value.get.call(this); },
+    set(text) { value.set.call(this, text); undo = null; later(); }});
+  area.addEventListener('input', () => { undo = null; later(); });
+  area.addEventListener('scroll', follow);
+  area.form.addEventListener('reset', () => setTimeout(() => { undo = null; later(); }));
+  new ResizeObserver(follow).observe(area);
+  button.addEventListener('click', () => {
+    if (undo) {
+      area.value = undo.text;
+    } else {
+      if (!breaks.length) return;
+      const text = area.value, joined = breaks.length;
+      area.value = joinBreaks(text, breaks);
+      undo = {text,joined};
+    }
+    show();
+  });
+  later();
+}
+watchLineBreaks(field(artForm,'description'));
+watchLineBreaks(field(noteForm,'text'));
 byId('note-images').onclick = () => byId('note-files').click();
 byId('note-files').onchange = async event => {
   const files = [...event.target.files];

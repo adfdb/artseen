@@ -215,6 +215,17 @@ form{margin:0}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 label{display:grid;gap:4px;font-size:13px;min-width:0}
 textarea{resize:vertical}
+/* Hard line breaks in the description and note boxes show as a faint ↵ (blue where Join lines would take
+   them out): the same text laid out under the see-through box, with only the marks visible. */
+.text-box{position:relative;display:grid}
+.text-box textarea{position:relative;background:transparent}
+.text-marks{position:absolute;inset:0;overflow:hidden;pointer-events:none;border:1px solid transparent;border-radius:7px;
+  padding:.65rem .75rem;background:var(--white);color:transparent;white-space:pre-wrap;overflow-wrap:break-word;font:inherit}
+.text-marks i{position:relative;font-style:normal}
+.text-marks i::after{content:'↵';position:absolute;left:.2em;color:var(--muted);opacity:.5}
+.text-marks i.join::after{color:var(--blue);opacity:1;font-weight:700}
+.join-row{margin-top:-8px}
+.join-row .subtle{font-size:13px}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px}
 .photos figure{margin:0;min-width:0}
 .photos img{display:block;aspect-ratio:1;width:100%;object-fit:contain;background:var(--well);border-radius:4px}
@@ -777,7 +788,8 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <div class="title-row"><label>Title<input name="title" placeholder="Untitled" maxlength="160"></label>
 <label class="year-field">Year<input name="year" maxlength="40" autocomplete="off" placeholder="e.g. 1889"></label></div>
 <p class="subtle" id="year-note" aria-live="polite" hidden></p>
-<label>Description<textarea name="description" rows="8" placeholder="Artist, year, medium, wall text, your notes…"></textarea></label>
+<label>Description<span class="text-box"><span class="text-marks" aria-hidden="true"></span><textarea name="description" rows="8" placeholder="Artist, year, medium, wall text, your notes…"></textarea></span></label>
+<div class="row join-row" hidden><button type="button" data-join-lines>Join lines</button><span class="subtle" aria-live="polite"></span></div>
 <div class="row"><button type="button" id="ocr">Read label text</button><span class="subtle" id="ocr-status" aria-live="polite"></span></div>
 <label>Place<input name="placeName" maxlength="160" autocomplete="off" placeholder="e.g. Kunsthalle, or a street"></label>
 <div class="chips" id="place-chips" hidden></div>
@@ -798,7 +810,8 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <fieldset id="note-about" hidden><legend>About</legend><div id="note-about-options"></div></fieldset>
 <div class="row"><button type="button" id="note-paste">Paste</button><button type="button" id="note-images">Add images</button>
 <span class="subtle" id="note-status" aria-live="polite"></span></div>
-<label>Text<textarea name="text" rows="12" placeholder="Paste a reply from ChatGPT or another assistant, or write your own. Images linked in it are saved with the note, so you can reread it offline."></textarea></label>
+<label>Text<span class="text-box"><span class="text-marks" aria-hidden="true"></span><textarea name="text" rows="12" placeholder="Paste a reply from ChatGPT or another assistant, or write your own. Images linked in it are saved with the note, so you can reread it offline."></textarea></span></label>
+<div class="row join-row" hidden><button type="button" data-join-lines>Join lines</button><span class="subtle" aria-live="polite"></span></div>
 <p class="error" id="note-error" role="alert" hidden></p>
 </div>
 <div class="dialog-foot"><button type="button" id="delete-note" hidden>Delete note</button><span></span><button type="submit" class="primary">Save note</button></div>
