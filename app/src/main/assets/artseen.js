@@ -4571,26 +4571,18 @@ function noteTitle(note) {
 }
 // ---- Showing notes: folded cards in the artwork view and on a visit's page.
 const openNotes = new Set(), noteProgress = new Map();
-// When a note's first line stands on its own (a heading, or a line followed by a blank line or nothing),
-// the open card keeps it as the title and the body starts after it; otherwise the open card hides the
-// title, since the body begins with that same line.
-function noteParts(note) {
-  const lines = note.text.split('\n'), first = lines.findIndex(line => line.trim());
-  const line = first < 0 ? '' : lines[first];
-  // Not a list item, quote, code fence or image line, and short enough that the title shows all of it.
-  const alone = first >= 0 && !imagePattern().test(line) && !/^\s*([-*+>]|\d+[.)])\s|^\s*```/.test(line)
-    && (/^\s*#{1,6}\s/.test(line) || !lines[first + 1]?.trim()) && noteTitle(note).length <= 88;
-  return alone ? {rest:lines.slice(first + 1).join('\n'), keepTitle:true} : {rest:note.text, keepTitle:false};
-}
+// Folded, a note shows its first line as plain text; open, the whole text shows below the date line,
+// with bold only where the note's own Markdown asks for it. Open, a pen beside the fold arrow edits it
+// without scrolling down to the Edit button at the end.
 function noteCard(note, about = '') {
-  const {rest, keepTitle} = noteParts(note);
   const saved = savedImageIds(note.text).length, waiting = remoteImages(note.text).length;
   const busy = noteProgress.get(note.id);
   const details = [about, shortDate(note.added), saved && count(saved,'image'),
     busy ? `saving images ${busy.done} of ${busy.total}…` : waiting && `${count(waiting,'image')} not saved yet`];
-  return `<details class="note${keepTitle ? '' : ' note-untitled'}" data-note="${escapeHtml(note.id)}" ${openNotes.has(note.id) ? 'open' : ''}>
-    <summary><strong>${escapeHtml(noteTitle(note))}</strong><span class="subtle">${details.filter(Boolean).map(escapeHtml).join(' · ')}</span></summary>
-    ${rest.trim() ? `<div class="note-body">${renderMarkdown(rest)}</div>` : ''}
+  return `<details class="note" data-note="${escapeHtml(note.id)}" ${openNotes.has(note.id) ? 'open' : ''}>
+    <summary><span class="note-title">${escapeHtml(noteTitle(note))}</span><span class="subtle">${details.filter(Boolean).map(escapeHtml).join(' · ')}</span></summary>
+    <button type="button" class="note-pen" data-note-edit="${escapeHtml(note.id)}" aria-label="Edit note" title="Edit note">${icon('edit')}</button>
+    ${note.text.trim() ? `<div class="note-body">${renderMarkdown(note.text)}</div>` : ''}
     <div class="row"><button type="button" data-note-fold="1">Fold ▴</button>
       ${waiting && !busy ? `<button type="button" data-note-fetch="${escapeHtml(note.id)}">Download images</button>` : ''}
       <button type="button" data-note-edit="${escapeHtml(note.id)}">Edit</button></div></details>`;

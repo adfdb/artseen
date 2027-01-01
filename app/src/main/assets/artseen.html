@@ -255,7 +255,7 @@ fieldset{margin:0;border:1px solid var(--line);border-radius:7px}
 .notes{display:grid;gap:8px;margin:14px 0}
 .notes-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .notes-head h3{margin:0}
-.note{border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--white)}
+.note{border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--white);position:relative}
 .note summary{cursor:pointer;padding:10px 30px 10px 0;display:grid;gap:2px;position:relative;list-style:none}
 .note summary::-webkit-details-marker{display:none}
 /* Chevron: points down while folded, up while open. */
@@ -264,10 +264,13 @@ fieldset{margin:0;border:1px solid var(--line);border-radius:7px}
 .note[open] summary::after{transform:translateY(-25%) rotate(-135deg)}
 .note[open] summary{border-bottom:1px solid var(--line);margin-bottom:6px}
 .note summary .subtle{font-size:13px}
-/* Folded, the first line reads as plain text; open, a title line stays bold above the body. */
-.note:not([open]) summary strong{font-weight:400}
-/* Open, a note whose body starts with its title line shows only the date line above it. */
-.note-untitled[open] summary strong{display:none}
+/* Folded, the first line shows as plain text; open, the body shows it, so only the date line stays. */
+.note[open] summary .note-title{display:none}
+/* Open, the pen sits in the header row, left of the fold arrow. */
+.note[open] summary{padding-right:78px;min-height:44px}
+.note-pen{position:absolute;top:0;right:30px;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;display:grid;place-items:center;color:var(--muted)}
+.note-pen:hover{background:var(--tonal)}
+.note:not([open]) .note-pen{display:none}
 .note-body{overflow-wrap:anywhere;line-height:1.5;padding-bottom:4px}
 .note-body h3,.note-body h4,.note-body h5,.note-body h6{margin:16px 0 6px;font-size:17px}
 .note-body p,.note-body ul,.note-body ol,.note-body blockquote,.note-body pre{margin:8px 0}
