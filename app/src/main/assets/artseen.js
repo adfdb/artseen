@@ -5000,13 +5000,14 @@ field(noteForm,'text').addEventListener('paste', event => {
 });
 // ---- Line breaks in the description and note boxes. In a text box a line ended with Enter looks
 // the same as one the box wrapped, so each hard break shows as a faint ↵. Text pasted from an email,
-// a PDF or a web page keeps that source's line ends; the breaks that look like such wrapping show
-// in blue, and Join lines takes them out so the text wraps to the screen. Nothing is joined without
-// that tap, and Undo puts the breaks back: a break the app misjudges is simply left alone.
+// a PDF or a web page keeps that source's line ends; the breaks that look like such wrapping, or
+// that fall in the middle of a sentence, show in blue, and Join lines takes them out so the text
+// wraps to the screen. Selected lines are joined instead, where the app suggests none or not the
+// right ones. Nothing is joined without that tap, and Undo puts the breaks back.
 const WRAP_MIN = 45, WRAP_MAX = 160, QUICK_MARKS = 20000, MARKS_UP_TO = 100000;
 // Lines that start something of their own: list items, headings, quotes, tables, code fences.
 const OWN_LINE = /^\s*(?:[-*+•]\s|\d{1,9}[.)]\s|#{1,6}\s|>|\||\x60{3}|~{3})/;
-// The positions of the line breaks that look like wrapping. Text wrapped to a width breaks a line
+// The positions of the line breaks that look like wrapping, or stray. Text wrapped to a width breaks a line
 // only where the next word would not have fitted after it; the width is taken from the longest line.
 // A break after a full sentence needs that strictly; otherwise a little slack covers PDFs, whose
 // lines are as wide as their letters.
@@ -5021,7 +5022,6 @@ function wrappedBreaks(text) {
     if (edge) fence = !fence;
   }
   const width = Math.max(0, ...lines.map(line => line.trim().length).filter((length, index) => !code[index] && length <= WRAP_MAX));
-  if (width < WRAP_MIN) return [];
   const breaks = [];
   for (let i = 1; i < lines.length; i++) {
     const before = lines[i - 1].trim(), line = lines[i].trim();
@@ -5029,8 +5029,17 @@ function wrappedBreaks(text) {
     // Headings and table rows end where they end; so does a line ended the Markdown way, with two
     // spaces or a backslash, and an indented line carries on a list item on purpose.
     if (OWN_LINE.test(lines[i]) || /^\s{2}/.test(lines[i]) || /^\s{0,3}#{1,6}\s|^\s*\|/.test(lines[i - 1]) || / {2}$|\\$/.test(lines[i - 1])) continue;
+    // A break in the middle of a sentence: the line goes on in lower case after one that does not end
+    // a sentence, whatever the widths (a stray break in a paragraph). The line before needs four words,
+    // so label lines like "120 x 100 cm" or "Oil on canvas" over "private collection" stay.
+    const ended = /[.!?:;]["'”’)\]]?$/.test(before);
+    if (!ended && /^\p{Ll}/u.test(line) && (before.match(/\p{L}{2,}/gu) || []).length >= 4) {
+      breaks.push({at:starts[i] - 1,sentence:false});
+      continue;
+    }
+    if (width < WRAP_MIN) continue;
     const need = before.length + 1 + line.split(/\s/)[0].length;
-    const sentence = /[.!?:;]["'”’)\]]?$/.test(before) && /^[\p{Lu}\d"“'‘(]/u.test(line);
+    const sentence = ended && /^[\p{Lu}\d"“'‘(]/u.test(line);
     if (before.length >= 0.6 * width && need > (sentence ? width : 0.92 * width)) breaks.push({at:starts[i] - 1,sentence});
   }
   // Wrapping ends a line at the end of a sentence only now and then; when most of these breaks
@@ -5047,30 +5056,53 @@ function joinBreaks(text, breaks) {
   }
   return joined;
 }
+// The line breaks inside a selection, between two lines that both have text: the breaks you pick
+// yourself, where the app suggests none or not the ones you want. A blank line between paragraphs
+// stays, and so does a break at either end of the selection (selecting whole lines takes in the break
+// after the last one).
+function selectedBreaks(text, start, end) {
+  const breaks = [];
+  for (let at = text.indexOf('\n', start); at >= 0 && at < end; at = text.indexOf('\n', at + 1)) {
+    const lineStart = text.lastIndexOf('\n', at - 1) + 1, next = text.indexOf('\n', at + 1), lineEnd = next < 0 ? text.length : next;
+    if (/\S/.test(text.slice(Math.max(start, lineStart), at)) && /\S/.test(text.slice(at + 1, Math.min(end, lineEnd)))) breaks.push(at);
+  }
+  return breaks;
+}
 function watchLineBreaks(area) {
   const box = area.closest('.text-box'), marks = box.querySelector('.text-marks');
   const row = area.closest('label').nextElementSibling, button = row.querySelector('[data-join-lines]'), status = row.querySelector('.subtle');
-  let breaks = [], undo = null, frame = 0;
+  // breaks: the ones Join lines takes out now, the selected ones if any, else the suggested (blue) ones.
+  let breaks = [], picked = false, undo = null, frame = 0, selection = null;
   const show = () => {
     frame = 0;
     const text = area.value, long = text.length > MARKS_UP_TO;
-    breaks = long ? [] : wrappedBreaks(text);
+    const chosen = selection && selection[0] < selection[1] ? selectedBreaks(text, ...selection) : [];
+    picked = chosen.length > 0;
+    breaks = picked ? chosen : long ? [] : wrappedBreaks(text);
     if (long) marks.textContent = '';
     else {
-      const joining = new Set(breaks);
-      let html = '', from = 0;
-      for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) {
-        html += `${escapeHtml(text.slice(from, at))}<i${joining.has(at) ? ' class="join"' : ''}></i>\n`;
+      // A break beside an empty line needs no mark: the empty line shows it.
+      const joining = new Set(breaks), lines = text.split('\n'), blank = index => index < lines.length && !lines[index].trim();
+      let html = '', from = 0, index = 0;
+      for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1), index++) {
+        const kind = joining.has(at) ? ' class="join"' : blank(index) || blank(index + 1) ? ' class="blank"' : '';
+        html += `${escapeHtml(text.slice(from, at))}<i${kind}></i>\n`;
         from = at + 1;
       }
       // A zero-width space keeps a last empty line as tall as the box's.
       marks.innerHTML = `${html}${escapeHtml(text.slice(from))}\u200b`;
     }
     follow();
-    row.hidden = !undo && !breaks.length;
-    button.textContent = undo ? 'Undo' : 'Join lines';
-    status.textContent = undo ? `${count(undo.joined,'line break')} taken out.`
-      : breaks.length ? `${breaks.length} blue ↵ look${breaks.length === 1 ? 's' : ''} like wrapping` : '';
+    // While you write in the box, a line break with text on both sides gets a hint how to join it.
+    const hint = !undo && !breaks.length && document.activeElement === area && /\S[^\S\n]*\n[^\S\n]*\S/.test(text);
+    const offer = picked || (!undo && breaks.length);
+    row.hidden = !offer && !undo && !hint;
+    button.hidden = !offer && !undo;
+    button.textContent = picked ? 'Join selected lines' : undo ? 'Undo' : 'Join lines';
+    status.textContent = picked ? `${count(breaks.length,'line break')} selected`
+      : undo ? `${count(undo.joined,'line break')} taken out.`
+      : breaks.length ? `${breaks.length} blue ↵ ${breaks.length === 1 ? 'looks like a stray line break' : 'look like stray line breaks'}; or select lines to join`
+      : hint ? 'To join lines, select them' : '';
   };
   // The marks scroll with the text, and leave room for the box's scroll bar where it takes any.
   const follow = () => {
@@ -5089,20 +5121,39 @@ function watchLineBreaks(area) {
   // The forms fill the box by setting its value, which fires no event.
   const value = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
   Object.defineProperty(area, 'value', {configurable:true, get() { return value.get.call(this); },
-    set(text) { value.set.call(this, text); undo = null; later(); }});
+    set(text) { value.set.call(this, text); undo = null; selection = null; later(); }});
   area.addEventListener('input', () => { undo = null; later(); });
   area.addEventListener('scroll', follow);
-  area.form.addEventListener('reset', () => setTimeout(() => { undo = null; later(); }));
+  area.form.addEventListener('reset', () => setTimeout(() => { undo = null; selection = null; later(); }));
   new ResizeObserver(follow).observe(area);
+  // What is selected in the box (kept while the button is pressed), and whether you are writing in it.
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement !== area) return;
+    const now = [area.selectionStart, area.selectionEnd];
+    if (selection?.[0] === now[0] && selection?.[1] === now[1]) return;
+    selection = now;
+    later();
+  });
+  area.addEventListener('focus', later);
+  area.addEventListener('blur', event => {
+    if (event.relatedTarget === button) return;
+    selection = null;
+    later();
+  });
+  // Pressing the button leaves the box focused, so the selection and the keyboard stay.
+  button.addEventListener('mousedown', event => { if (document.activeElement === area) event.preventDefault(); });
   button.addEventListener('click', () => {
-    if (undo) {
-      area.value = undo.text;
-    } else {
-      if (!breaks.length) return;
-      const text = area.value, joined = breaks.length;
-      area.value = joinBreaks(text, breaks);
+    if (frame) show();
+    if (picked || (!undo && breaks.length)) {
+      const text = area.value, joined = breaks.length, chosen = picked && selection;
+      const result = joinBreaks(text, breaks);
+      area.value = result;
       undo = {text,joined};
-    }
+      // The joined lines stay selected.
+      if (chosen) area.setSelectionRange(chosen[0], Math.max(chosen[0], chosen[1] - (text.length - result.length)));
+    } else if (undo) {
+      area.value = undo.text;
+    } else return;
     show();
   });
   later();
