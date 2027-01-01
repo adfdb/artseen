@@ -2095,6 +2095,15 @@ function renderNewVisit() {
   note.textContent = `Saving creates the visit ${visitLabel(visit)}${hasPlace(visit.place) ? ' at this artwork’s map position' : ''}. `
     + 'Artworks you add while it is open, or later that day nearby, join it. Rename it later with Edit.';
 }
+// Where a photo taken out of the artwork form goes when you save: back to the visit's photos to sort
+// (the visit chosen in the form, or else the one it was in), or nowhere (deleted, or never saved).
+function sortVisitOf(photo) {
+  const saved = photos.get(photo.id);
+  if (!saved) return '';
+  const chosen = field(artForm,'session').value;
+  if (chosen === NEW_VISIT || groups.some(group => group.id === chosen && group.type === 'session')) return chosen;
+  return groups.some(group => group.id === saved.session && group.type === 'session') ? saved.session : '';
+}
 function renderPhotos() {
   autoPickVisit();
   byId('to-visit').hidden = artDraft.photos.length < 2;
@@ -2106,7 +2115,8 @@ function renderPhotos() {
     <div class="photo-tools"><button type="button" data-kind="${index}" aria-pressed="${photo.kind === 'label'}" aria-label="Label photo ${index + 1}" title="Label: its text names the artwork">${icon('tag')}</button>
     <button type="button" data-cover="${index}" aria-pressed="${photo === cover}" aria-label="${photo === cover ? `Photo ${index + 1} is the cover` : `Use photo ${index + 1} as cover`}" title="Cover">${icon('star')}</button>
     <button type="button" data-edit="${index}" aria-label="Edit photo ${index + 1}: crop, rotate, size" title="Edit: crop, rotate, size">${icon('crop')}</button>
-    <button type="button" data-remove="${index}" aria-label="Remove photo ${index + 1}" title="Remove">${icon('trash')}</button></div>
+    ${sortVisitOf(photo) ? `<button type="button" data-remove="${index}" aria-label="Put photo ${index + 1} back into Photos to sort" title="Back to Photos to sort">${icon('unsort')}</button>`
+      : `<button type="button" data-remove="${index}" aria-label="Remove photo ${index + 1}" title="Remove">${icon('trash')}</button>`}</div>
     </figure>`).join('');
   const session = field(artForm,'session').value;
   const waiting = session ? unsorted(session).filter(photo => !artDraft.photos.some(item => item.id === photo.id)) : [];
@@ -2496,8 +2506,10 @@ artForm.addEventListener('submit', event => {
   const cover = coverOf(draft);
   const linked = draft.map(photo => ({...photo,work:item.id,session:item.session,cover:photo === cover}));
   const dropped = before ? workPhotos(before).filter(photo => !item.photos.includes(photo.id)) : [];
-  // Photos removed from a session artwork go back to that session's photos to sort.
-  const returned = dropped.filter(photo => groups.some(group => group.id === photo.session)).map(photo => ({...photo,work:'',cover:false}));
+  // Photos taken out of an artwork in a visit go back to that visit's photos to sort, together as one new group.
+  const isVisit = key => !!key && (key === visit?.id || groups.some(group => group.id === key && group.type === 'session'));
+  const back = id(), sortVisit = photo => isVisit(item.session) ? item.session : isVisit(photo.session) ? photo.session : '';
+  const returned = dropped.filter(sortVisit).map(photo => ({...photo,work:'',cover:false,session:sortVisit(photo),batch:back}));
   const deleted = dropped.filter(photo => !returned.some(entry => entry.id === photo.id));
   write(artForm,byId('art-error'),async () => {
     await commit(['groups','works','photos'],tx => {
@@ -2525,7 +2537,8 @@ artForm.addEventListener('submit', event => {
     if (visit) navigate('session',visit.id);
     else render();
     if (splitting) openSplit(item);
-    else status(visit ? `Artwork saved in the new visit ${visitLabel(visit)}` : 'Artwork saved');
+    else status([visit ? `Artwork saved in the new visit ${visitLabel(visit)}` : 'Artwork saved',
+      returned.length && `${count(returned.length,'photo')} went back to Photos to sort`].filter(Boolean).join('; '));
   });
 });
 const renderGroupPlace = () => {
@@ -2762,23 +2775,30 @@ function rowPreview(row, keeper) {
   const name = [guess.artist, guess.title].filter(Boolean).join(' · ');
   return name ? `From label: ${name}` : 'Untitled';
 }
+// Into a visit, only the box that keeps the artwork stays one; the others go back to the visit's
+// photos to sort, a group each, to be added to the right artwork or saved as new ones there.
+// Outside a visit there are no photos to sort, so every box becomes an artwork.
+const splitToSort = () => groups.some(group => group.id === split.visit && group.type === 'session');
 function renderSplit() {
-  const rows = splitRows(), keeper = keeperRow(rows);
+  const rows = splitRows(), keeper = keeperRow(rows), toSort = splitToSort();
   byId('split-rows').innerHTML = rows.map((row, r) => `<div class="batch">
-    <div class="batch-head"><strong>Artwork ${r + 1}</strong><span class="subtle">${escapeHtml(rowPreview(row, r === keeper))}</span></div>
+    <div class="batch-head"><strong>${toSort ? r === keeper ? 'Stays the artwork' : 'Back to Photos to sort' : `Artwork ${r + 1}`}</strong>
+      <span class="subtle">${escapeHtml(rowPreview(row, r === keeper))}</span></div>
     <div class="split-photos">${row.map(({photo, index}, position) => `<figure>
       <button type="button" class="split-thumb" data-split-at="${index}" ${index === 0 ? 'disabled' : ''}
-        aria-label="${index === 0 ? 'First photo' : position === 0 ? 'Join to the artwork above' : 'Start a new artwork from this photo'}">
+        aria-label="${index === 0 ? 'First photo' : position === 0 ? 'Join to the box above' : `Start a new ${toSort ? 'box' : 'artwork'} from this photo`}">
         <img alt="" ${thumbSrc(photo)}>${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}</button>
-      <figcaption>${index === 0 ? '' : position === 0 ? 'Tap: join above' : 'Tap: new artwork'}</figcaption>
+      <figcaption>${index === 0 ? '' : position === 0 ? 'Tap: join above' : toSort ? 'Tap: split off' : 'Tap: new artwork'}</figcaption>
       <button type="button" class="link" data-split-kind="${index}">${photo.kind === 'label' ? 'Not a label' : 'Mark as label'}</button>
       </figure>`).join('')}</div></div>`).join('');
   const visit = groups.find(group => group.id === split.visit);
   byId('split-visit').innerHTML = `All go to: <strong>${split.visit === 'new' ? 'a new visit' : visit ? escapeHtml(visitLabel(visit)) : 'no visit'}</strong>
-    · <button type="button" class="link" data-split-visit="1">Change</button>`;
-  byId('split-ok').textContent = rows.length > 1 ? `Split into ${rows.length} artworks` : 'Split';
+    · <button type="button" class="link" data-split-visit="1">Change</button><br><span class="subtle">${toSort
+      ? 'The other boxes go back to its Photos to sort, each as a group: add them to the right artwork there, or save them as new ones.'
+      : 'Outside a visit there are no Photos to sort, so each box becomes its own artwork.'}</span>`;
+  byId('split-ok').textContent = rows.length < 2 ? 'Split' : toSort ? `Split off ${count(rows.length - 1,'group')}` : `Split into ${rows.length} artworks`;
   byId('split-ok').disabled = rows.length < 2;
-  byId('split-note').textContent = rows.length > 1 ? '' : 'Tap a photo to start a second artwork.';
+  byId('split-note').textContent = rows.length > 1 ? '' : 'Tap a photo to start a second box.';
 }
 function openSplit(work) {
   const list = workPhotos(work).map(photo => ({...photo})).sort(byTime);
@@ -2826,6 +2846,34 @@ byId('split-ok').onclick = () => {
   const rows = splitRows(), keeper = keeperRow(rows);
   if (rows.length < 2) return;
   const session = visit === 'new' ? work.session : visit;
+  if (splitToSort()) {
+    const kept = rows[keeper].map(({photo}) => photo);
+    const ordered = [...kept.filter(photo => photo.kind !== 'label'), ...kept.filter(photo => photo.kind === 'label')];
+    const item = {...work,session,photos:ordered.map(photo => photo.id)};
+    const cover = coverOf(ordered);
+    const linked = ordered.map(photo => ({...photo,work:item.id,session,cover:photo === cover}));
+    const returned = rows.filter((row, r) => r !== keeper).flatMap(row => {
+      const batch = id();
+      return row.map(({photo}) => ({...photo,work:'',session,cover:false,batch}));
+    });
+    act(async () => {
+      await commit(['works','photos'], tx => {
+        tx.objectStore('works').put(item);
+        [...linked,...returned].forEach(photo => tx.objectStore('photos').put(photo));
+      });
+      replace(works, item);
+      [...linked,...returned].forEach(photo => photos.set(photo.id, photo));
+      split = null;
+      splitDialog.close();
+      // Straight to the visit's photos to sort, where the split-off groups now wait.
+      if (view !== 'session' || scope !== session) navigate('session', session);
+      intakeOpen = true;
+      render();
+      byId('intake')?.scrollIntoView({behavior:'instant',block:'start'});
+      status(`${count(rows.length - 1,'group')} of ${count(returned.length,'photo')} went back to Photos to sort`);
+    }, 'Could not split the artwork.');
+    return;
+  }
   const made = rows.map((row, r) => {
     const list = row.map(({photo}) => photo);
     const ordered = [...list.filter(photo => photo.kind !== 'label'), ...list.filter(photo => photo.kind === 'label')];
