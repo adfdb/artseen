@@ -275,6 +275,14 @@ fieldset{margin:0;border:1px solid var(--line);border-radius:7px}
 .note-pen:hover{background:var(--tonal)}
 .note:not([open]) .note-pen{display:none}
 .note-body{overflow-wrap:anywhere;line-height:1.5;padding-bottom:4px}
+/* Share: the message, then the notes to add, each with its date under it. */
+.send-body{display:grid;gap:14px}
+.send-body label:has(textarea){display:grid;gap:6px}
+#send-note-list{display:grid;gap:2px}
+#send-note-list .check > span{display:grid;gap:1px}
+#send-note-list .subtle{font-size:12px}
+#send-length:empty{display:none}
+#send-length{margin:0}
 .note-body h3,.note-body h4,.note-body h5,.note-body h6{margin:16px 0 6px;font-size:17px}
 .note-body p,.note-body ul,.note-body ol,.note-body blockquote,.note-body pre{margin:8px 0}
 .note-body blockquote{border-left:3px solid var(--line);padding-left:10px;color:var(--muted)}
@@ -716,6 +724,15 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <button type="button" class="primary" data-share-to="new"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>New artwork</span><span class="subtle">Open the photos in a new artwork; you can split it into several later</span></button>
 <button type="button" data-share-to="visit"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-visits"/></svg><span>Into a gallery visit…</span><span class="subtle">Add them to a visit’s photos to sort</span></button>
 </div>
+</dialog>
+<dialog id="send-dialog" class="sheet" aria-labelledby="send-heading">
+<form id="send-form">
+<div class="dialog-head"><h2 id="send-heading">Share photo</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>
+<div class="dialog-body send-body"><label>Message<textarea id="send-text" rows="3" maxlength="4000"></textarea></label>
+<fieldset id="send-notes" hidden><legend>Add notes</legend><div id="send-note-list"></div></fieldset>
+<p class="subtle" id="send-length" aria-live="polite"></p></div>
+<div class="dialog-foot"><span></span><button type="submit" class="primary" id="send-go"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>Share</button></div>
+</form>
 </dialog>
 <dialog id="export-menu" class="sheet" aria-labelledby="export-heading">
 <div class="dialog-head"><h2 id="export-heading">Export archive</h2><button type="button" class="close icon-btn" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></div>

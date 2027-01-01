@@ -816,10 +816,11 @@ async function jpegBase64(blob, size) {
 // Search the web, or WhatsApp, mail and so on for Share. Only happens when you tap the button.
 async function sendPhoto(photo, button, search = false) {
   if (!photo || !globalThis.ArtseenNative) return;
+  // Share asks first what to say with the photo.
+  if (!search) return openSend(photo);
   button.disabled = true;
   try {
-    if (search) globalThis.ArtseenNative.searchImage(await jpegBase64(photo.blob, 2048));
-    else globalThis.ArtseenNative.sharePhoto(await jpegBase64(photo.blob, 3000), shareCaption(photo));
+    globalThis.ArtseenNative.searchImage(await jpegBase64(photo.blob, 2048));
   } catch (failure) {
     console.error(failure);
     status('Could not prepare the photo.');
@@ -828,6 +829,87 @@ async function sendPhoto(photo, button, search = false) {
   }
 }
 const searchWeb = (photo, button) => sendPhoto(photo, button, true);
+// ---- Share: the photo goes with a message you can change (the caption to start with) and any of the
+// artwork's notes you tick, as plain text. Nothing from the notes goes unless ticked.
+const MAX_SHARE_TEXT = 20000, LONG_SHARE_TEXT = 1000;
+const sendDialog = byId('send-dialog');
+let sending = null;
+function openSend(photo) {
+  const work = works.find(item => item.id === photo.work);
+  const list = work ? [...workNotes(work).map(note => ({note})),
+    ...artistNotes(work).map(note => ({note, about:`About ${artistOf(work)}`}))] : [];
+  sending = {photo, list};
+  byId('send-text').value = shareCaption(photo);
+  byId('send-notes').hidden = !list.length;
+  byId('send-note-list').innerHTML = list.map(({note, about}, index) => `<label class="check"><input type="checkbox" value="${index}">
+    <span>${escapeHtml(noteTitle(note))}<span class="subtle">${[about, shortDate(note.added)].filter(Boolean).map(escapeHtml).join(' · ')}</span></span></label>`).join('');
+  showSendLength();
+  sendDialog.showModal();
+}
+function sendText() {
+  const picked = [...byId('send-note-list').querySelectorAll('input:checked')].map(box => sending?.list[Number(box.value)]?.note).filter(Boolean);
+  return [byId('send-text').value.trim(), ...picked.map(note => plainNote(note.text))].filter(Boolean).join('\n\n');
+}
+function showSendLength() {
+  const length = sendText().length;
+  byId('send-length').textContent = length > MAX_SHARE_TEXT
+    ? `${length.toLocaleString()} characters: only the first ${MAX_SHARE_TEXT.toLocaleString()} will be sent, and some apps shorten long text under a photo, or leave it out.`
+    : length > LONG_SHARE_TEXT ? `${length.toLocaleString()} characters. Some apps shorten long text under a photo, or leave it out.` : '';
+}
+byId('send-form').addEventListener('input', showSendLength);
+byId('send-form').addEventListener('change', showSendLength);
+byId('send-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const photo = sending?.photo, button = byId('send-go');
+  if (!photo || button.disabled) return;
+  let text = sendText();
+  if (text.length > MAX_SHARE_TEXT) text = `${text.slice(0, MAX_SHARE_TEXT - 1).trimEnd()}…`;
+  button.disabled = true;
+  try {
+    globalThis.ArtseenNative.sharePhoto(await jpegBase64(photo.blob, 3000), text);
+    sendDialog.close();
+  } catch (failure) {
+    console.error(failure);
+    status('Could not prepare the photo.');
+  } finally {
+    button.disabled = false;
+  }
+});
+sendDialog.addEventListener('close', () => { sending = null; });
+// A note as plain text for other apps: drawn as in the app (in a document that loads nothing), then read
+// back with lists, quotes and links written out; images are left out.
+function plainNote(text) {
+  const doc = new DOMParser().parseFromString(`<!doctype html><body>${renderMarkdown(text)}</body>`, 'text/html');
+  const inline = node => [...node.childNodes].map(child => {
+    if (child.nodeType === Node.TEXT_NODE) return child.textContent;
+    if (child.nodeType !== Node.ELEMENT_NODE || child.matches('img,.note-photo,.note-missing')) return '';
+    if (child.tagName === 'BR') return '\n';
+    if (child.tagName === 'A') {
+      const label = inline(child).trim(), address = child.getAttribute('href') || '';
+      return /^https?:\/\//i.test(address) && address !== label ? `${label} (${address})` : label;
+    }
+    return inline(child);
+  }).join('');
+  const blocks = [];
+  let quoting = false;
+  for (const block of doc.body.children) {
+    const tag = block.tagName;
+    const quote = tag === 'BLOCKQUOTE';
+    let line;
+    if (tag === 'UL' || tag === 'OL') {
+      let number = Number(block.getAttribute('start')) || 1;
+      line = [...block.children].map(item => `${tag === 'UL' ? '•' : `${number++}.`} ${inline(item).trim()}`).join('\n');
+    } else if (tag === 'PRE') line = block.textContent.replace(/\n+$/, '');
+    else if (tag === 'HR') line = '—';
+    else line = inline(block).trim();
+    if (quote) line = `> ${line}`;
+    // A quote is drawn one line at a time: its lines stay together.
+    if (quote && quoting && line) blocks[blocks.length - 1] += `\n${line}`;
+    else if (line) blocks.push(line);
+    quoting = quote;
+  }
+  return blocks.join('\n\n');
+}
 // "Soft architecture, Mira Vale · Kunsthalle Praha, 8 Nov 2025"
 function shareCaption(photo) {
   const work = works.find(item => item.id === photo.work);
@@ -6099,7 +6181,7 @@ field(artForm,'session').onchange = () => {
   renderPhotos();
 };
 for (const type of ['input','change']) field(artForm,'placeName').addEventListener(type, renderNewVisit);
-for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,nameDialog,exportMenu,byId('restore-menu'),byId('about-dialog'),noteDialog,byId('photo-dialog'),byId('map-dialog'),editDialog]) {
+for (const dialog of [artDialog,groupDialog,viewDialog,addMenu,visitPicker,splitDialog,shareMenu,sendDialog,nameDialog,exportMenu,byId('restore-menu'),byId('about-dialog'),noteDialog,byId('photo-dialog'),byId('map-dialog'),editDialog]) {
   dialog.querySelector('.close').onclick = () => dialog.close();
   dialog.addEventListener('cancel',event => {if (reading || writing) event.preventDefault();});
 }

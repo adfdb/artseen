@@ -92,6 +92,7 @@ public final class MainActivity extends Activity {
     private static final int MAX_EDITED_BYTES = 80 * 1024 * 1024;
     // A photo shared in from another app; anything larger is refused rather than filling the phone.
     private static final long MAX_SHARED_BYTES = 200L * 1024 * 1024;
+    private static final int MAX_SHARE_TEXT = 20000;
     // Images Android converts for the page are decoded at most this large (sampled down if bigger);
     // images the page shows as they are may have at most MAX_IMAGE_PIXELS.
     private static final long MAX_DECODE_PIXELS = 24_000_000L;
@@ -1074,6 +1075,8 @@ public final class MainActivity extends Activity {
         }
 
         private void share(String jpegBase64, String title, String text) {
+            // The page keeps the message (caption and any notes) under 20,000 characters; an Intent cannot carry much more.
+            if (text != null && text.length() > MAX_SHARE_TEXT) text = text.substring(0, MAX_SHARE_TEXT);
             try {
                 shareImage(Base64.decode(jpegBase64, Base64.DEFAULT), title, text);
             } catch (IllegalArgumentException failure) {
