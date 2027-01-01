@@ -8,6 +8,18 @@ def keystoreFile = rootProject.file('keystore.properties')
 def keystore = new Properties()
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
 
+// The git commit the app is built from, shown in About artseen, with "-dirty" when tracked files had
+// uncommitted changes. Empty when git or the .git folder is missing (say, a source download).
+def git = { List<String> args ->
+    try {
+        providers.exec { commandLine(['git'] + args); ignoreExitValue = true }.standardOutput.asText.get().trim()
+    } catch (Exception ignored) {
+        ''
+    }
+}
+def gitHash = git(['rev-parse', '--short=10', 'HEAD'])
+def gitCommit = gitHash ==~ /[0-9a-f]{7,40}/ ? gitHash + (git(['status', '--porcelain', '--untracked-files=no']) ? '-dirty' : '') : ''
+
 android {
     namespace 'art.artseen'
     compileSdk 36
@@ -18,6 +30,7 @@ android {
         targetSdk 36
         versionCode 3
         versionName '0.3.0'
+        buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit}\""
         // ML Kit's text recognition is native code, about 11 MB per processor type. Phones from
         // the last decade are 64-bit ARM; add 'armeabi-v7a' for an old 32-bit phone, or 'x86_64'
         // to read labels in the emulator.
@@ -55,6 +68,10 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     compileOptions {

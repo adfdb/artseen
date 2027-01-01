@@ -1453,6 +1453,7 @@ public final class MainActivity extends Activity {
                 info.put("code", Build.VERSION.SDK_INT >= 28 ? app.getLongVersionCode() : app.versionCode);
                 info.put("installed", app.firstInstallTime);
                 info.put("updated", app.lastUpdateTime);
+                if (!BuildConfig.GIT_COMMIT.isEmpty()) info.put("commit", BuildConfig.GIT_COMMIT);
             } catch (PackageManager.NameNotFoundException | JSONException failure) {
                 Log.w("artseen", "No package info", failure);
             }

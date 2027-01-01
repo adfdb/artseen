@@ -6197,9 +6197,12 @@ function appInfo() {
 // The examples a new archive starts with are not counted as yours.
 const isExample = item => !!item.sample || String(item.id).startsWith('sample-');
 const infoText = value => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+// The git commit the app was built from; "-dirty" when the build had uncommitted changes.
+const infoCommit = info => /^[0-9a-f]{7,40}(-dirty)?$/.test(infoText(info.commit)) ? info.commit : '';
 // What a problem report needs, as plain text to copy. Nothing about the archive's contents.
 function aboutDetails(info) {
-  const lines = [`artseen ${infoText(info.version) || '(browser)'}${info.code ? ` (${infoText(info.code)})` : ''}`];
+  const lines = [`artseen ${infoText(info.version) || '(browser)'}${info.code ? ` (${infoText(info.code)})` : ''}`
+    + (infoCommit(info) ? `, commit ${infoCommit(info)}` : '')];
   if (info.android) lines.push(`Android ${infoText(info.android)} (API ${infoText(info.sdk)})`);
   if (info.device) lines.push(`Phone: ${infoText(info.device)}`);
   if (info.webview) lines.push(`WebView: ${infoText(info.webview)}`);
@@ -6215,7 +6218,8 @@ async function openAbout() {
   const visits = groups.filter(group => group.type === 'session' && !isExample(group)).length;
   const collections = groups.filter(group => group.type === 'collection' && !isExample(group)).length;
   const version = info.version
-    ? `Version <strong>${escapeHtml(infoText(info.version))}</strong>${info.code ? ` <span class="subtle">(build ${escapeHtml(infoText(info.code))})</span>` : ''}`
+    ? `Version <strong>${escapeHtml(infoText(info.version))}</strong>${info.code ? ` <span class="subtle">(build ${escapeHtml(infoText(info.code))}${
+      infoCommit(info) ? `, commit ${escapeHtml(infoCommit(info))}` : ''})</span>` : ''}`
       + (info.updated ? ` · installed ${escapeHtml(shortDate(Number(info.updated)))}` : '')
     : 'Running in a browser: this archive is separate from the app’s.';
   byId('about-body').innerHTML = `<p class="about-version">${version}</p>
