@@ -2405,7 +2405,7 @@ async function importFiles(files, target, fromCamera = false) {
         await savePhotos(list);
         intakeOpen = true;
         refreshIntake();
-        byId('intake')?.scrollIntoView({behavior:'smooth',block:'start'});
+        byId('intake')?.scrollIntoView({behavior:'instant',block:'start'});
       }
       const note = [list.length && `Added ${count(list.length,'photo')}`, skipNote].filter(Boolean).join('; ');
       status([problem, note].filter(Boolean).join(' '));
@@ -4895,7 +4895,8 @@ document.addEventListener('click', event => {
     target.open = true;
     intakeOpen = true;
   }
-  target.scrollIntoView({behavior:'smooth',block:'start'});
+  // Straight there: a smooth scroll past hundreds of photos takes a while and shows nothing useful.
+  target.scrollIntoView({behavior:'instant',block:'start'});
 });
 document.addEventListener('toggle', event => {
   const key = event.target.dataset?.note;
