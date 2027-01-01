@@ -2192,6 +2192,45 @@ globalThis.artseenReceiving = (done, total) => {
     progress(total > 1 ? `Receiving photo ${Math.min(done + 1, total)} of ${total}…` : 'Receiving the photo…', done, total);
   }
 };
+// ---- Duplicates: a photo already in the archive, or twice in one selection, is not added again (the
+// Android pickers take ~100 photos at a time, so batches overlap). A photo keeps a SHA-256 of its file as
+// it came in (source), also after it is edited; photos from before have none, so those are compared byte
+// for byte, and only when the size is exactly the same.
+async function sourceHash(buffer) {
+  if (!globalThis.crypto?.subtle) return '';
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+// In the artwork form, its own photos count as they are in the form (one taken out can be added back).
+function archiveIndex(draft = null) {
+  const hashes = new Set(), bySize = new Map();
+  const saved = [...photos.values()].filter(photo => !draft?.id || photo.work !== draft.id);
+  for (const photo of [...saved, ...draft?.photos || []]) {
+    if (photo.source) hashes.add(photo.source);
+    else if (photo.blob) bySize.set(photo.blob.size, [...bySize.get(photo.blob.size) || [], photo.blob]);
+  }
+  return {hashes, bySize};
+}
+function sameBytes(a, b) {
+  if (a.byteLength !== b.byteLength) return false;
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  return true;
+}
+// Checks a new photo against the index and adds it there, so a second copy in the same selection counts too.
+async function isDuplicate(index, buffer, hash) {
+  if (hash) {
+    if (index.hashes.has(hash)) return true;
+    index.hashes.add(hash);
+  }
+  for (const blob of index.bySize.get(buffer.byteLength) || []) {
+    if (sameBytes(buffer, await blob.arrayBuffer())) return true;
+  }
+  if (!hash) index.bySize.set(buffer.byteLength, [...index.bySize.get(buffer.byteLength) || [], new Blob([buffer])]);
+  return false;
+}
+const skippedText = (skipped, total) => skipped === total
+  ? (total === 1 ? 'This photo is already in your archive' : `All ${total} photos are already in your archive`)
+  : `${count(skipped,'photo')} already in your archive ${skipped === 1 ? 'was' : 'were'} skipped`;
 // target: 'new' (a new artwork), 'draft' (the open artwork form) or 'pool' (the open visit's photos to sort).
 async function importFiles(files, target, fromCamera = false) {
   const waited = !!pickWait;
@@ -2224,7 +2263,8 @@ async function importFiles(files, target, fromCamera = false) {
     // Two at a time: opening a photo is mostly decoding it, and phones have several cores. Kept in the
     // order they were chosen.
     const results = new Array(files.length);
-    let next = 0, done = 0;
+    const index = archiveIndex(target === 'draft' ? artDraft : null);
+    let next = 0, done = 0, skipped = 0;
     const show = () => {
       if (files.length > 1 && (progressDialog.open || Date.now() - started >= showAfter)) {
         progress(`Adding photo ${Math.min(done + 1, files.length)} of ${files.length}…`, done, files.length);
@@ -2232,17 +2272,24 @@ async function importFiles(files, target, fromCamera = false) {
     };
     await Promise.all(Array.from({length:Math.min(IMPORT_AT_ONCE, files.length)}, async () => {
       while (next < files.length && !cancelled) {
-        const index = next++, file = files[index];
+        const at = next++, file = files[at];
         show();
         const img = new Image();
-        img.src = photoUrl(file);
         try {
-          await img.decode();
           // Keep photo bytes independent of the picker URI and camera cache.
           const buffer = await file.arrayBuffer();
-          results[index] = {id:id(),blob:new Blob([buffer], {type:file.type}),added:Date.now(),work:'',...readExif(buffer)};
+          const source = await sourceHash(buffer);
+          // A duplicate is left out before the slow part, opening it.
+          if (await isDuplicate(index, buffer, source)) {
+            skipped++;
+          } else {
+            img.src = photoUrl(file);
+            await img.decode();
+            results[at] = {id:id(),blob:new Blob([buffer], {type:file.type}),added:Date.now(),work:'',...readExif(buffer),
+              ...(source && {source})};
+          }
         } catch {
-          results[index] = {failed:file.name};
+          results[at] = {failed:file.name};
         } finally {
           releasePhoto(file);
         }
@@ -2258,23 +2305,28 @@ async function importFiles(files, target, fromCamera = false) {
       return;
     }
     const problem = failed.length ? `Could not open ${failed.join(', ')}. Try JPEG, PNG or WebP.` : '';
+    const skipNote = skipped ? skippedText(skipped, files.length - failed.length) : '';
     if (target === 'draft') {
       const session = field(artForm,'session').value;
       added.forEach(photo => artDraft.photos.push({...photo,kind:'art',session}));
       renderPhotos();
       updatePlace(added.length > 0 && (fromCamera || added.some(photo => Date.now() - photo.taken < RECENT_MS)));
       error(byId('art-error'), problem);
+      if (skipNote) status(skipNote);
     } else {
       const session = scope;
       const list = added.map(photo => ({...photo,kind:'art',session}));
       const fresh = new Set(list.map(photo => photo.id));
       assignBatches([...unsorted(session), ...list].sort(byTime), fresh);
-      if (progressDialog.open) progress(`Saving ${count(list.length,'photo')}…`, 0, 0, false);
-      await savePhotos(list);
-      intakeOpen = true;
-      refreshIntake();
-      byId('intake')?.scrollIntoView({behavior:'smooth',block:'start'});
-      status(problem || `Added ${count(list.length,'photo')}`);
+      if (list.length) {
+        if (progressDialog.open) progress(`Saving ${count(list.length,'photo')}…`, 0, 0, false);
+        await savePhotos(list);
+        intakeOpen = true;
+        refreshIntake();
+        byId('intake')?.scrollIntoView({behavior:'smooth',block:'start'});
+      }
+      const note = [list.length && `Added ${count(list.length,'photo')}`, skipNote].filter(Boolean).join('; ');
+      status([problem, note].filter(Boolean).join(' '));
     }
   } catch (failure) {
     console.error(failure);
@@ -5554,6 +5606,7 @@ function cleanPhoto(photo) {
   }
   if ('batch' in clean && !validId(clean.batch)) delete clean.batch;
   if ('thumb' in clean && !(clean.thumb instanceof Blob)) delete clean.thumb;
+  if ('source' in clean && !/^[0-9a-f]{64}$/.test(clean.source)) delete clean.source;
   return clean;
 }
 function cleanGroup(group) {
