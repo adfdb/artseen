@@ -5285,28 +5285,24 @@ function watchLineBreaks(area) {
     breaks = picked ? chosen : long ? [] : wrappedBreaks(text);
     if (long) marks.textContent = '';
     else {
-      // A break beside an empty line needs no mark: the empty line shows it.
-      const joining = new Set(breaks), lines = text.split('\n'), blank = index => index < lines.length && !lines[index].trim();
-      let html = '', from = 0, index = 0;
-      for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1), index++) {
-        const kind = joining.has(at) ? ' class="join"' : blank(index) || blank(index + 1) ? ' class="blank"' : '';
-        html += `${escapeHtml(text.slice(from, at))}<i${kind}></i>\n`;
+      // Ordinary line breaks get no mark; only the ones Join would take out are shown.
+      const joining = new Set(breaks);
+      let html = '', from = 0;
+      for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) {
+        html += `${escapeHtml(text.slice(from, at))}<i${joining.has(at) ? ' class="join"' : ''}></i>\n`;
         from = at + 1;
       }
       // A zero-width space keeps a last empty line as tall as the box's.
       marks.innerHTML = `${html}${escapeHtml(text.slice(from))}\u200b`;
     }
     follow();
-    // While you write in the box, a line break with text on both sides gets a hint how to join it.
-    const hint = !undo && !breaks.length && document.activeElement === area && /\S[^\S\n]*\n[^\S\n]*\S/.test(text);
     const offer = picked || (!undo && breaks.length);
-    row.hidden = !offer && !undo && !hint;
+    row.hidden = !offer && !undo;
     button.hidden = !offer && !undo;
     button.textContent = picked ? 'Join selected lines' : undo ? 'Undo' : 'Join lines';
     status.textContent = picked ? `${count(breaks.length,'line break')} selected`
       : undo ? `${count(undo.joined,'line break')} taken out.`
-      : breaks.length ? `${breaks.length} blue ↵ ${breaks.length === 1 ? 'looks like a stray line break' : 'look like stray line breaks'}; or select lines to join`
-      : hint ? 'To join lines, select them' : '';
+      : breaks.length ? `${breaks.length} blue ↵ ${breaks.length === 1 ? 'looks like a stray line break' : 'look like stray line breaks'}; or select lines to join` : '';
   };
   // The marks scroll with the text, and leave room for the box's scroll bar where it takes any.
   const follow = () => {

@@ -227,9 +227,8 @@ textarea{resize:vertical}
 .text-marks{position:absolute;inset:0;overflow:hidden;pointer-events:none;border:1px solid transparent;border-radius:7px;
   padding:.65rem .75rem;background:var(--white);color:transparent;white-space:pre-wrap;overflow-wrap:break-word;font:inherit}
 .text-marks i{position:relative;font-style:normal}
-.text-marks i::after{content:'↵';position:absolute;left:.2em;color:var(--muted);opacity:.5}
-.text-marks i.join::after{color:var(--blue);opacity:1;font-weight:700}
-.text-marks i.blank::after{content:none}
+/* Only a break worth joining gets a mark: one that looks stray, or one in the lines you selected. */
+.text-marks i.join::after{content:'↵';position:absolute;left:.2em;color:var(--blue);font-weight:700}
 .join-row{margin-top:-8px}
 .join-row .subtle{font-size:13px}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px}
