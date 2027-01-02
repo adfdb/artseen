@@ -95,12 +95,16 @@ main:not(.tab-page){padding-top:clamp(10px,2.5vw,32px)}
 .card.marked .cover{outline:3px solid var(--blue);outline-offset:2px}
 /* Holding a card selects it; Android's own text menu (Copy, Share…) must not appear instead. */
 .work,.group{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#select-bar{position:fixed;left:0;right:0;bottom:0;z-index:2;background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -6px 24px #2222;
+/* Selected artworks, and selected photos to sort (wherever you have scrolled to), keep their actions at the bottom. */
+#select-bar,#sort-bar{position:fixed;left:0;right:0;bottom:0;z-index:2;background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -6px 24px #2222;
   padding:10px clamp(10px,3vw,24px) calc(10px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-#select-bar strong{margin-right:auto;font-size:15px}
-#select-bar button{min-height:38px;padding:4px 12px;font-size:14px}
-body.selecting{padding-bottom:120px}
-body.selecting #notice{bottom:130px}
+#select-bar strong,#sort-bar strong{margin-right:auto;font-size:15px}
+#select-bar button,#sort-bar button{min-height:38px;padding:4px 12px;font-size:14px}
+.intake:not([open]) #sort-bar{display:none}
+#sort-bar .sort-clear{padding:4px 12px 4px 8px;gap:4px;font-weight:600;font-size:15px}
+@media (max-width:399px){body:has(.intake[open] #sort-bar){padding-bottom:170px}body:has(.intake[open] #sort-bar) #notice{bottom:160px}}
+body.selecting,body:has(.intake[open] #sort-bar){padding-bottom:120px}
+body.selecting #notice,body:has(.intake[open] #sort-bar) #notice{bottom:130px}
 .sorting{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;flex-shrink:0}
 @media(max-width:730px){.tools{flex-wrap:wrap}.tools input[type=search]{max-width:none}.sorting{width:100%;justify-content:space-between}}
 #sort-direction{min-height:36px;padding:4px 10px;font-size:14px;white-space:nowrap}
@@ -383,7 +387,7 @@ button:hover{background:var(--tonal-hover)}
 .sheet-options button:has(> .icon){display:grid;grid-template-columns:22px 1fr;column-gap:14px;justify-content:stretch;align-items:center}
 .sheet-options button > .icon{width:22px;height:22px}
 .sheet-options button:has(> .subtle) > .icon{grid-row:span 2}
-#delete-art,#delete-group,#delete-note,#select-bar [data-bulk="delete"]{color:var(--danger)}
+#delete-art,#delete-group,#delete-note,#select-bar [data-bulk="delete"],#sort-bar [data-action="delete-photos"]{color:var(--danger)}
 footer button{background:none;border:0;padding:4px 2px;min-height:36px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line);color:inherit}
 footer button:hover{background:none;color:var(--ink)}
 .dialog-head .close{flex:none}
@@ -525,7 +529,8 @@ nav button{display:inline-flex;align-items:center;gap:7px}
   #capture span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   footer{padding-bottom:92px}
   #notice{bottom:calc(92px + env(safe-area-inset-bottom))}
-  body.selecting nav,body.selecting #capture,body.typing nav,body.typing #capture{display:none}
+  body.selecting nav,body.selecting #capture,body.typing nav,body.typing #capture,
+  body:has(.intake[open] #sort-bar) nav,body:has(.intake[open] #sort-bar) #capture{display:none}
   body.typing{padding-bottom:0}
   .group-grid{grid-template-columns:1fr;gap:16px}
   .group-grid:not(.group-rows):not(.group-tiles) .cover{aspect-ratio:2}

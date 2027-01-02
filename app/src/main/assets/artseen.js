@@ -1057,6 +1057,10 @@ const marked = new Set();
 const selectBar = byId('select-bar');
 function startSelecting(first) {
   selecting = true;
+  if (selected.length) {
+    selected = [];
+    refreshIntake();
+  }
   if (first) marked.add(first);
   document.querySelector('.select-toggle')?.setAttribute('aria-pressed', 'true');
   renderWorks();
@@ -1109,9 +1113,11 @@ byId('main').addEventListener('pointerdown', event => {
       startSelecting(key);
       status('Selecting: tap more artworks, or Done to stop.');
     } else {
+      // One selection at a time: selected artworks and selected photos each have their own bar.
+      endSelecting();
       selected = [pick];
       refreshIntake();
-      status('Selecting: tap more photos, or Clear selection to stop.');
+      status('Selecting: tap more photos, or × to stop.');
     }
   }, 650);
 });
@@ -1629,12 +1635,13 @@ function intake(session) {
     ${total ? `
     ${labelling ? `<p class="subtle" aria-live="polite">Reading labels ${labelling.done} of ${labelling.total}…</p>`
       : `<p class="subtle">Grouped into ${count(batches.length,'artwork')} by when you took them. Tap a photo to see it large and swipe through them all. Press and hold to select photos, then tap more: make them an artwork or add them to one, move them into a new group, mark the label photos so their text becomes the title, or delete them.</p>`}
-    ${chosen.length ? `<div class="row"><button class="primary" data-action="new-from-selected" ${busy}>New artwork</button>
+    ${chosen.length ? `<div class="row" id="sort-bar" role="toolbar" aria-label="Selected photos">
+      <button class="sort-clear" data-action="clear" aria-label="Clear selection, ${chosen.length} selected" title="Clear selection">${icon('close')}<span aria-live="polite">${chosen.length}</span></button>
+      <button class="primary" data-action="new-from-selected" ${busy}>New artwork</button>
       <button data-action="add-to-artwork" ${busy}>Add to artwork…</button>
       <button data-action="split" ${busy}>Make new group</button>
       <button data-action="label" ${busy}>${allLabels ? 'Not a label' : 'Mark as label'}</button>
-      <button data-action="delete-photos" ${busy}>Delete</button>
-      <button data-action="clear">Clear selection · ${chosen.length}</button></div>`
+      <button data-action="delete-photos" ${busy}>Delete</button></div>`
       : `<div class="row"><button class="primary" data-action="save-all" ${busy}>Save all as ${count(batches.length,'artwork')}</button></div>`}
     <div class="batches">${batches.map((batch, index) => {
       const label = batch.find(photo => photo.kind === 'label' && photo.text);
