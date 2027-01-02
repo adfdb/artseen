@@ -3589,14 +3589,26 @@ function swipeDirection(dx, dy, ms) {
 }
 function startGesture() {
   const [a, b] = [...zoom.pointers.values()];
+  if (b) zoom.pinched = true;
   zoom.gesture = b
     ? {pinch:true,distance:Math.hypot(a.x - b.x, a.y - b.y) || 1,midX:(a.x + b.x) / 2,midY:(a.y + b.y) / 2,scale:zoom.scale,x:zoom.x,y:zoom.y}
     : a ? {pinch:false,startX:a.x,startY:a.y,x:zoom.x,y:zoom.y} : null;
 }
 const frame = byId('zoom-frame');
+// How far the zoomed photo can still be dragged left and right, at the moment: 0 on a side means
+// the photo's edge already shows there (dragging left brings in its right edge).
+function panRoom() {
+  const spare = Math.max(0, (zoom.scale * zoom.content().width - frame.clientWidth) / 2);
+  return {left:spare + zoom.x, right:spare - zoom.x};
+}
 frame.addEventListener('pointerdown', event => {
+  // The first finger down: no other finger can still be on the screen, whatever was missed before.
+  if (event.isPrimary) {
+    zoom.pointers.clear();
+    zoom.pinched = false;
+  }
   frame.setPointerCapture(event.pointerId);
-  zoom.pointers.set(event.pointerId, {x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,time:Date.now()});
+  zoom.pointers.set(event.pointerId, {x:event.clientX,y:event.clientY,downX:event.clientX,downY:event.clientY,time:Date.now(),room:panRoom()});
   startGesture();
 });
 frame.addEventListener('pointermove', event => {
@@ -3621,8 +3633,17 @@ function endPointer(event) {
   zoom.pointers.delete(event.pointerId);
   const tap = !zoom.gesture?.pinch && Date.now() - pointer.time < 250
     && Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) < 10;
-  const swipe = !zoom.gesture?.pinch && zoom.scale === 1 && !zoom.pointers.size && event.type !== 'pointercancel'
+  // A swipe goes to the next photo when the photo is not zoomed, or, zoomed, when its edge on that side
+  // was already showing (nothing more to see that way), as in a phone's gallery.
+  // Fingers lifted after a pinch never count as a swipe, however far they moved.
+  const step = !zoom.pinched && !zoom.pointers.size && event.type !== 'pointercancel'
     ? swipeDirection(pointer.x - pointer.downX, pointer.y - pointer.downY, Date.now() - pointer.time) : 0;
+  const swipe = step && (zoom.scale === 1 || (step > 0 ? pointer.room.left : pointer.room.right) < 2) ? step : 0;
+  // A pinch that ends almost back at full view is full view: swipes work again.
+  if (!zoom.pointers.size) {
+    if (zoom.pinched && zoom.scale < 1.1) setZoom(1, 0, 0);
+    zoom.pinched = false;
+  }
   startGesture();
   if (swipe) {
     stepPhoto(swipe);
