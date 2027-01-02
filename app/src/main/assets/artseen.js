@@ -2118,7 +2118,8 @@ function renderPhotos() {
   autoPickVisit();
   byId('to-visit').hidden = artDraft.photos.length < 2;
   const cover = coverOf(artDraft.photos);
-  byId('photos').innerHTML = artDraft.photos.map((photo,index) => `<figure class="${photo.kind === 'label' ? 'label' : 'art'}">
+  byId('photo-order-hint').hidden = artDraft.photos.length < 2;
+  byId('photos').innerHTML = artDraft.photos.map((photo,index) => `<figure class="${photo.kind === 'label' ? 'label' : 'art'}" data-at="${index}">
     <button type="button" class="photo-preview" data-preview="${index}" aria-label="Enlarge photo ${index + 1}"><img ${thumbSrc(photo)} alt="">
     <span class="photo-bytes">${formatBytes(photo.blob.size)}</span>
     <span class="badges">${photo === cover ? '<span class="badge">Cover</span>' : ''}${photo.kind === 'label' ? '<span class="badge">Label</span>' : ''}${photos.has(photo.id) && photos.get(photo.id).blob !== photo.blob ? '<span class="badge">Edited</span>' : ''}</span></button>
@@ -6435,6 +6436,8 @@ for (const name of ['camera-files','import-files']) byId(name).onchange = event 
 byId('photos').onclick = event => {
   const button = event.target.closest('button');
   if (!button || reading || writing) return;
+  // The click that ends a hold or a drag does not also enlarge the photo.
+  if (photoDrag.justMoved) return;
   if (button.dataset.takeOut !== undefined) {
     if (photoMenu.hidden || photoMenu.dataset.index !== button.dataset.takeOut) openPhotoMenu(button);
     else closePhotoMenu(true);
@@ -6474,6 +6477,96 @@ function takeOut(index, remove) {
   if (remove && photos.has(photo.id)) dropPhotos.add(photo.id);
   else dropPhotos.delete(photo.id);
 }
+// Reordering the form's photos: press and hold a photo (a mouse can just drag it), then drag it into place.
+// The held photo stays in the grid, faded, and moves as you go; a copy follows your finger.
+const HOLD_TO_MOVE_MS = 450;
+const photoDrag = {timer:0, start:null, figure:null, ghost:null, offset:null, pointer:0, justMoved:false, scroll:0, y:0};
+function startPhotoDrag(event) {
+  const {figure} = photoDrag;
+  closePhotoMenu();
+  const box = figure.querySelector('.photo-preview').getBoundingClientRect();
+  const ghost = document.createElement('figure');
+  ghost.className = 'photo-ghost';
+  ghost.style.width = `${box.width}px`;
+  ghost.append(figure.querySelector('img').cloneNode());
+  artDialog.append(ghost);
+  Object.assign(photoDrag, {ghost, offset:{x:event.clientX - box.left, y:event.clientY - box.top}, justMoved:true});
+  figure.classList.add('moving');
+  document.body.classList.add('dragging-photo');
+  navigator.vibrate?.(30);
+  movePhotoDrag(event);
+}
+function movePhotoDrag(event) {
+  const {ghost, offset, figure} = photoDrag;
+  ghost.style.left = `${event.clientX - offset.x}px`;
+  ghost.style.top = `${event.clientY - offset.y}px`;
+  photoDrag.y = event.clientY;
+  // Over another photo: the held one takes its place, and the rest shift along.
+  const over = document.elementFromPoint(event.clientX, event.clientY)?.closest('#photos figure');
+  if (over && over !== figure) {
+    const all = [...byId('photos').children];
+    over.before(figure);
+    if (all.indexOf(figure) < all.indexOf(over)) over.after(figure);
+  }
+  // Near the top or bottom of the form, it scrolls.
+  if (!photoDrag.scroll) photoDrag.scroll = requestAnimationFrame(edgeScroll);
+}
+function edgeScroll() {
+  photoDrag.scroll = 0;
+  if (!photoDrag.ghost) return;
+  const frame = artDialog.getBoundingClientRect(), edge = 60;
+  const step = photoDrag.y < frame.top + edge ? -8 : photoDrag.y > frame.bottom - edge ? 8 : 0;
+  if (!step) return;
+  artDialog.scrollTop += step;
+  photoDrag.scroll = requestAnimationFrame(edgeScroll);
+}
+function endPhotoDrag(keep) {
+  clearTimeout(photoDrag.timer);
+  cancelAnimationFrame(photoDrag.scroll);
+  const {ghost, figure} = photoDrag;
+  Object.assign(photoDrag, {timer:0, start:null, figure:null, ghost:null, scroll:0});
+  if (!ghost) return;
+  ghost.remove();
+  document.body.classList.remove('dragging-photo');
+  figure.classList.remove('moving');
+  // The photos in their new order; the cover stays the one you chose (or the first that is not a label).
+  const order = [...byId('photos').children].map(item => artDraft.photos[Number(item.dataset.at)]);
+  if (keep && order.length === artDraft.photos.length && order.every(Boolean)) artDraft.photos = order;
+  renderPhotos();
+  setTimeout(() => {photoDrag.justMoved = false;}, 0);
+}
+byId('photos').addEventListener('pointerdown', event => {
+  const figure = event.target.closest('.photo-preview')?.closest('figure');
+  if (!figure || event.button > 0 || reading || writing || artDraft.photos.length < 2) return;
+  endPhotoDrag(false);
+  Object.assign(photoDrag, {figure, start:{x:event.clientX, y:event.clientY}, pointer:event.pointerId, justMoved:false});
+  if (event.pointerType !== 'mouse') photoDrag.timer = setTimeout(() => startPhotoDrag(event), HOLD_TO_MOVE_MS);
+});
+addEventListener('pointermove', event => {
+  if (!photoDrag.start || event.pointerId !== photoDrag.pointer) return;
+  if (photoDrag.ghost) return movePhotoDrag(event);
+  const moved = Math.hypot(event.clientX - photoDrag.start.x, event.clientY - photoDrag.start.y);
+  // A finger that moves before the hold is scrolling; a mouse that moves is dragging.
+  if (moved > 8) {
+    if (event.pointerType === 'mouse') startPhotoDrag(event);
+    else endPhotoDrag(false);
+  }
+});
+addEventListener('pointerup', event => {
+  if (event.pointerId === photoDrag.pointer) endPhotoDrag(true);
+});
+addEventListener('pointercancel', event => {
+  if (event.pointerId === photoDrag.pointer) endPhotoDrag(true);
+});
+// While dragging, the finger moves the photo, not the form.
+addEventListener('touchmove', event => {
+  if (photoDrag.ghost) event.preventDefault();
+}, {passive:false});
+byId('photos').addEventListener('dragstart', event => event.preventDefault());
+byId('photos').addEventListener('contextmenu', event => {
+  if (event.target.closest('.photo-preview')) event.preventDefault();
+});
+artDialog.addEventListener('close', () => endPhotoDrag(false));
 // Photos to sort added in this form and then deleted; never another artwork's photos.
 const droppedToSort = keep => [...dropPhotos].filter(key => !keep.includes(key))
   .map(key => photos.get(key)).filter(photo => photo && !photo.work);
