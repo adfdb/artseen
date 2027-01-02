@@ -201,7 +201,7 @@ input[type=search]{max-width:420px}
 /* On a tab page the search row comes first: nothing above it needs a dividing line. */
 .tab-page .tools{border-top:0;padding-top:0}
 .group-edit{position:absolute;top:10px;right:10px;padding:4px 12px;min-height:38px;font-size:13px;background:var(--paper)}
-.confirm{border:1px solid #e3a59e;background:#fcebe6;border-radius:8px;padding:12px;display:grid;gap:10px}
+.confirm{border:1px solid #e3a59e;background:#fcebe6;border-radius:8px;padding:12px;display:grid;gap:10px;scroll-margin-bottom:110px}
 .empty{padding:42px 18px;border:1px dashed var(--line);text-align:center;color:var(--muted)}
 footer{max-width:1320px;padding:0 clamp(16px,5vw,68px) 25px;margin:auto;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 footer button{min-height:38px;padding:4px 12px;font-size:13px}
@@ -387,7 +387,7 @@ button:hover{background:var(--tonal-hover)}
 .sheet-options button:has(> .icon){display:grid;grid-template-columns:22px 1fr;column-gap:14px;justify-content:stretch;align-items:center}
 .sheet-options button > .icon{width:22px;height:22px}
 .sheet-options button:has(> .subtle) > .icon{grid-row:span 2}
-#delete-art,#delete-group,#delete-note,#select-bar [data-bulk="delete"],#sort-bar [data-action="delete-photos"]{color:var(--danger)}
+#delete-art,#delete-group,#delete-note,#art-delete-choices [data-art-delete="all"],#select-bar [data-bulk="delete"],#sort-bar [data-action="delete-photos"]{color:var(--danger)}
 footer button{background:none;border:0;padding:4px 2px;min-height:36px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line);color:inherit}
 footer button:hover{background:none;color:var(--ink)}
 .dialog-head .close{flex:none}
@@ -447,7 +447,7 @@ button.group-edit:hover{background:var(--tonal);color:var(--ink)}
 .photo-tools .icon{width:18px;height:18px}
 .photo-tools [aria-pressed="true"]{background:var(--yellow);color:var(--ink)}
 .photo-tools [aria-pressed="true"] .icon{fill:currentColor}
-.photo-tools [data-remove]:hover{color:var(--danger)}
+@media (hover:hover){.photo-tools .remove-photo:hover{color:var(--danger)}}
 /* Artwork view: the photo edge to edge on a dark mat, the close button floating over it. */
 .viewer-bar{position:sticky;top:0;height:0;z-index:3;display:flex;justify-content:flex-end}
 .viewer-bar .close{margin:12px;background:#1d1d1b99;color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -797,6 +797,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <button type="button" id="import-apps" data-apps hidden>From another app…</button>
 </div>
 <div class="photos" id="photos"></div>
+<p class="subtle" id="no-photos-left" hidden></p>
 <button type="button" id="to-visit" hidden>Several artworks in these photos? Split them…</button>
 <div class="artist-row"><label>Artist<input name="artist" maxlength="160" autocomplete="off"></label>
 <label class="check"><input type="checkbox" name="artistUnknown"> Unknown</label></div>
@@ -814,6 +815,7 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <p class="subtle" id="new-visit-note" hidden></p>
 <fieldset id="collection-field" hidden><legend>Collections</legend><div id="collection-options"></div></fieldset>
 <details id="draft-pool" hidden><summary id="draft-pool-title"></summary><p class="subtle">Tap a photo to add it to this artwork.</p><div class="pool" id="draft-pool-photos"></div></details>
+<div class="confirm" id="art-delete-panel" hidden><p id="art-delete-question"></p><div class="row" id="art-delete-choices"></div></div>
 <p class="error" id="art-error" role="alert" hidden></p>
 </div>
 <div class="dialog-foot"><button type="button" id="delete-art" hidden>Delete artwork</button><button type="submit" class="primary">Save artwork</button></div>

@@ -2123,8 +2123,19 @@ function renderPhotos() {
     <button type="button" data-cover="${index}" aria-pressed="${photo === cover}" aria-label="${photo === cover ? `Photo ${index + 1} is the cover` : `Use photo ${index + 1} as cover`}" title="Cover">${icon('star')}</button>
     <button type="button" data-edit="${index}" aria-label="Edit photo ${index + 1}: crop, rotate, size" title="Edit: crop, rotate, size">${icon('crop')}</button>
     ${sortVisitOf(photo) ? `<button type="button" data-remove="${index}" aria-label="Put photo ${index + 1} back into Photos to sort" title="Back to Photos to sort">${icon('unsort')}</button>`
-      : `<button type="button" data-remove="${index}" aria-label="Remove photo ${index + 1}" title="Remove">${icon('trash')}</button>`}</div>
+      : `<button type="button" class="remove-photo" data-remove="${index}" aria-label="Remove photo ${index + 1}" title="Remove">${icon('trash')}</button>`}</div>
     </figure>`).join('');
+  // Every photo taken out of a saved artwork: say what Save and Delete artwork would do.
+  const before = works.find(work => work.id === artDraft.id);
+  const takenOut = !artDraft.photos.length && before ? workPhotos(before) : [];
+  const toSort = takenOut.filter(photo => sortVisitOf(photo)).length;
+  byId('no-photos-left').hidden = !takenOut.length;
+  byId('no-photos-left').innerHTML = takenOut.length ? `No photos left. ${toSort
+    ? `${toSort === takenOut.length ? 'They go' : `${toSort} of them go`} back to Photos to sort when you save or delete. ` : ''}`
+    + '<strong>Save artwork</strong> keeps the artwork without photos; '
+    + '<button type="button" class="link" data-delete-art>Delete artwork</button> removes it.' : '';
+  // An open Delete question follows the photos you take out or put back.
+  if (!byId('art-delete-panel').hidden) askDeleteArt(false);
   const session = field(artForm,'session').value;
   const waiting = session ? unsorted(session).filter(photo => !artDraft.photos.some(item => item.id === photo.id)) : [];
   byId('draft-pool').hidden = !waiting.length;
@@ -2208,6 +2219,7 @@ function openArt(existing, chosen = []) {
     ${escapeHtml(group.name)}</label>`).join('');
   byId('art-heading').textContent = existing ? 'Edit artwork' : 'Add artwork';
   byId('delete-art').hidden = !existing;
+  byId('art-delete-panel').hidden = true;
   byId('ocr-status').textContent = '';
   error(byId('art-error'));
   renderPhotos();
@@ -2501,7 +2513,8 @@ artForm.addEventListener('submit', event => {
   const spot = !before && found ? ownSpot(artDraft.place, item.session) : artDraft.place;
   item.place = hasPlace(spot) || placeName ? {...strip(spot),...(placeName && {name:placeName})} : null;
   if (!draft.length && !item.title && !item.description) {
-    error(byId('art-error'),'Add a photo, title or description to save this artwork.');
+    error(byId('art-error'),before ? 'Nothing is left to save. To remove this artwork, tap Delete artwork.'
+      : 'Add a photo, title or description to save this artwork.');
     return;
   }
   // A new visit takes over the artwork's place, as when artworks are moved into a new visit.
@@ -4721,25 +4734,68 @@ byId('edit-art').onclick = () => {
   viewDialog.close();
   openArt(work);
 };
-byId('delete-art').onclick = () => {
+// Delete artwork asks inside the form: in a visit, its photos can go back to Photos to sort instead.
+// Photos already taken out with the return arrow go back either way; photos added from Photos to sort
+// in this form were never part of the artwork and stay where they are. Unsaved edits are dropped.
+function artDeletePlan() {
   const saved = works.find(work => work.id === artDraft.id);
-  const list = saved ? workPhotos(saved) : [];
-  if (!confirm(`Delete this artwork${list.length ? ` and its ${count(list.length,'photo')}` : ''}?`)) return;
-  const goneNotes = notesFor('work', [artDraft.id]);
+  const own = saved ? workPhotos(saved) : [];
+  const kept = own.filter(photo => artDraft.photos.some(item => item.id === photo.id));
+  const takenOut = own.filter(photo => !kept.includes(photo));
+  const chosen = field(artForm,'session').value;
+  const isVisit = key => !!key && groups.some(group => group.id === key && group.type === 'session');
+  const sortVisit = photo => isVisit(chosen) ? chosen : isVisit(saved?.session) ? saved.session : isVisit(photo.session) ? photo.session : '';
+  return {saved, kept, takenOut, sortVisit, notes:saved ? notesFor('work', [saved.id]) : []};
+}
+function askDeleteArt(scroll = true) {
+  const {saved, kept, takenOut, sortVisit, notes: written} = artDeletePlan();
+  if (!saved) return;
+  const back = takenOut.filter(sortVisit).length, canSort = kept.filter(sortVisit).length;
+  byId('art-delete-question').textContent = `Delete “${saved.title || 'Untitled'}”?`
+    + (written.length ? ` Its ${count(written.length,'note')} will be deleted too.` : '')
+    + (back ? ` The ${back === 1 ? 'photo' : `${back} photos`} you took out ${back === 1 ? 'goes' : 'go'} back to Photos to sort.` : '');
+  byId('art-delete-choices').innerHTML = [
+    canSort ? `<button type="button" data-art-delete="sort">Delete, ${count(canSort,'photo')} back to sort</button>` : '',
+    `<button type="button" data-art-delete="all">${kept.length ? `Delete with its ${count(kept.length,'photo')}` : 'Delete artwork'}</button>`,
+    '<button type="button" data-art-delete="cancel">Cancel</button>'].join('');
+  byId('art-delete-panel').hidden = false;
+  if (scroll) byId('art-delete-panel').scrollIntoView({block:'nearest'});
+}
+byId('delete-art').onclick = () => askDeleteArt();
+byId('no-photos-left').onclick = event => {
+  if (event.target.closest('[data-delete-art]')) askDeleteArt();
+};
+byId('art-delete-choices').onclick = event => {
+  const choice = event.target.closest('[data-art-delete]')?.dataset.artDelete;
+  if (!choice) return;
+  if (choice === 'cancel') byId('art-delete-panel').hidden = true;
+  else deleteArtwork(choice === 'sort');
+};
+function deleteArtwork(keepPhotos) {
+  const {saved, kept, takenOut, sortVisit, notes: goneNotes} = artDeletePlan();
+  if (!saved) return;
+  const batch = id();
+  const returned = [...takenOut, ...(keepPhotos ? kept : [])].filter(sortVisit)
+    .map(photo => ({...photo,work:'',cover:false,session:sortVisit(photo),batch}));
+  const gone = [...kept, ...takenOut].filter(photo => !returned.some(entry => entry.id === photo.id));
   write(artForm,byId('art-error'),async () => {
     await commit(['works','photos','notes','noteImages'],tx => {
-      tx.objectStore('works').delete(artDraft.id);
-      list.forEach(photo => tx.objectStore('photos').delete(photo.id));
+      tx.objectStore('works').delete(saved.id);
+      returned.forEach(photo => tx.objectStore('photos').put(photo));
+      gone.forEach(photo => tx.objectStore('photos').delete(photo.id));
       dropNotes(tx, goneNotes);
     });
-    forget(list);
+    forget(gone);
+    returned.forEach(photo => photos.set(photo.id, photo));
     forgetNotes(goneNotes);
-    works = works.filter(work => work.id !== artDraft.id);
+    works = works.filter(work => work.id !== saved.id);
     artDialog.close();
+    // In the visit the photos went back to, Photos to sort opens to show them.
+    if (returned.some(photo => photo.session === scope)) intakeOpen = true;
     render();
-    status('Artwork deleted');
+    status(['Artwork deleted', returned.length && `${count(returned.length,'photo')} went back to Photos to sort`].filter(Boolean).join('; '));
   });
-};
+}
 // Delete asks inside the dialog: a visit can go with or without its artworks.
 byId('delete-group').onclick = () => {
   const group = groupDraft;
