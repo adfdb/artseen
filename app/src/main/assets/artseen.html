@@ -448,6 +448,11 @@ button.group-edit:hover{background:var(--tonal);color:var(--ink)}
 .photo-tools [aria-pressed="true"]{background:var(--yellow);color:var(--ink)}
 .photo-tools [aria-pressed="true"] .icon{fill:currentColor}
 @media (hover:hover){.photo-tools .remove-photo:hover{color:var(--danger)}}
+/* Taking a photo out of an artwork in a visit: back to Photos to sort, or delete it. */
+.photo-menu{position:fixed;top:0;left:0;min-width:0}
+.photo-menu [role=menuitem]{gap:12px}
+.photo-menu [data-out="delete"]{color:var(--danger)}
+.photo-tools [aria-expanded="true"]{background:var(--tonal-hover)}
 /* Artwork view: the photo edge to edge on a dark mat, the close button floating over it. */
 .viewer-bar{position:sticky;top:0;height:0;z-index:3;display:flex;justify-content:flex-end}
 .viewer-bar .close{margin:12px;background:#1d1d1b99;color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -797,6 +802,9 @@ nav button{display:inline-flex;align-items:center;gap:7px}
 <button type="button" id="import-apps" data-apps hidden>From another app…</button>
 </div>
 <div class="photos" id="photos"></div>
+<div class="app-menu photo-menu" id="photo-menu" role="menu" aria-label="Take out this photo" hidden>
+<button type="button" role="menuitem" data-out="sort"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-unsort"/></svg>Back to Photos to sort</button>
+<button type="button" role="menuitem" data-out="delete"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-trash"/></svg>Delete photo</button></div>
 <p class="subtle" id="no-photos-left" hidden></p>
 <button type="button" id="to-visit" hidden>Several artworks in these photos? Split them…</button>
 <div class="artist-row"><label>Artist<input name="artist" maxlength="160" autocomplete="off"></label>

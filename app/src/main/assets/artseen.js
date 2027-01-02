@@ -378,6 +378,9 @@ function locateDevice() {
   });
 }
 let db, works = [], groups = [], photos = new Map(), view = 'session', scope = '', query = '';
+// dropPhotos: photos taken out of the artwork form that you chose to delete (when you save or delete
+// the artwork); the artwork's other photos taken out go back to Photos to sort, in a visit.
+let dropPhotos = new Set();
 let artDraft, groupDraft, photoTarget = 'draft', selected = [], reading = false, writing = false, ocrBusy = false, statusTimer;
 let viewing = null, viewList = [], returnTo = '', labelling = null, shownWorks = [];
 const urls = new WeakMap();
@@ -2122,16 +2125,17 @@ function renderPhotos() {
     <div class="photo-tools"><button type="button" data-kind="${index}" aria-pressed="${photo.kind === 'label'}" aria-label="Label photo ${index + 1}" title="Label: its text names the artwork">${icon('tag')}</button>
     <button type="button" data-cover="${index}" aria-pressed="${photo === cover}" aria-label="${photo === cover ? `Photo ${index + 1} is the cover` : `Use photo ${index + 1} as cover`}" title="Cover">${icon('star')}</button>
     <button type="button" data-edit="${index}" aria-label="Edit photo ${index + 1}: crop, rotate, size" title="Edit: crop, rotate, size">${icon('crop')}</button>
-    ${sortVisitOf(photo) ? `<button type="button" data-remove="${index}" aria-label="Put photo ${index + 1} back into Photos to sort" title="Back to Photos to sort">${icon('unsort')}</button>`
-      : `<button type="button" class="remove-photo" data-remove="${index}" aria-label="Remove photo ${index + 1}" title="Remove">${icon('trash')}</button>`}</div>
+    ${sortVisitOf(photo) ? `<button type="button" data-take-out="${index}" aria-haspopup="menu" aria-expanded="false" aria-controls="photo-menu"
+        aria-label="Take out photo ${index + 1}: back to Photos to sort, or delete" title="Take out: back to Photos to sort, or delete">${icon('close')}</button>`
+      : `<button type="button" class="remove-photo" data-remove="${index}" aria-label="Delete photo ${index + 1}" title="Delete">${icon('trash')}</button>`}</div>
     </figure>`).join('');
   // Every photo taken out of a saved artwork: say what Save and Delete artwork would do.
   const before = works.find(work => work.id === artDraft.id);
   const takenOut = !artDraft.photos.length && before ? workPhotos(before) : [];
-  const toSort = takenOut.filter(photo => sortVisitOf(photo)).length;
+  const toSort = takenOut.filter(photo => sortVisitOf(photo) && !dropPhotos.has(photo.id)).length;
   byId('no-photos-left').hidden = !takenOut.length;
   byId('no-photos-left').innerHTML = takenOut.length ? `No photos left. ${toSort
-    ? `${toSort === takenOut.length ? 'They go' : `${toSort} of them go`} back to Photos to sort when you save or delete. ` : ''}`
+    ? `${toSort === takenOut.length ? (toSort === 1 ? 'It goes' : 'They go') : `${toSort} of them ${toSort === 1 ? 'goes' : 'go'}`} back to Photos to sort when you save or delete. ` : ''}`
     + '<strong>Save artwork</strong> keeps the artwork without photos; '
     + '<button type="button" class="link" data-delete-art>Delete artwork</button> removes it.' : '';
   // An open Delete question follows the photos you take out or put back.
@@ -2220,6 +2224,8 @@ function openArt(existing, chosen = []) {
   byId('art-heading').textContent = existing ? 'Edit artwork' : 'Add artwork';
   byId('delete-art').hidden = !existing;
   byId('art-delete-panel').hidden = true;
+  dropPhotos = new Set();
+  closePhotoMenu();
   byId('ocr-status').textContent = '';
   error(byId('art-error'));
   renderPhotos();
@@ -2529,8 +2535,10 @@ artForm.addEventListener('submit', event => {
   // Photos taken out of an artwork in a visit go back to that visit's photos to sort, together as one new group.
   const isVisit = key => !!key && (key === visit?.id || groups.some(group => group.id === key && group.type === 'session'));
   const back = id(), sortVisit = photo => isVisit(item.session) ? item.session : isVisit(photo.session) ? photo.session : '';
-  const returned = dropped.filter(sortVisit).map(photo => ({...photo,work:'',cover:false,session:sortVisit(photo),batch:back}));
-  const deleted = dropped.filter(photo => !returned.some(entry => entry.id === photo.id));
+  const returned = dropped.filter(photo => sortVisit(photo) && !dropPhotos.has(photo.id))
+    .map(photo => ({...photo,work:'',cover:false,session:sortVisit(photo),batch:back}));
+  // Photos you chose to delete: the artwork's own, and photos to sort you added here and then deleted.
+  const deleted = [...dropped.filter(photo => !returned.some(entry => entry.id === photo.id)), ...droppedToSort(item.photos)];
   write(artForm,byId('art-error'),async () => {
     await commit(['groups','works','photos'],tx => {
       if (visit) tx.objectStore('groups').put(visit);
@@ -2558,7 +2566,8 @@ artForm.addEventListener('submit', event => {
     else render();
     if (splitting) openSplit(item);
     else status([visit ? `Artwork saved in the new visit ${visitLabel(visit)}` : 'Artwork saved',
-      returned.length && `${count(returned.length,'photo')} went back to Photos to sort`].filter(Boolean).join('; '));
+      returned.length && `${count(returned.length,'photo')} went back to Photos to sort`,
+      deleted.length && `${count(deleted.length,'photo')} deleted`].filter(Boolean).join('; '));
   });
 });
 const renderGroupPlace = () => {
@@ -4744,16 +4753,19 @@ function artDeletePlan() {
   const takenOut = own.filter(photo => !kept.includes(photo));
   const chosen = field(artForm,'session').value;
   const isVisit = key => !!key && groups.some(group => group.id === key && group.type === 'session');
-  const sortVisit = photo => isVisit(chosen) ? chosen : isVisit(saved?.session) ? saved.session : isVisit(photo.session) ? photo.session : '';
-  return {saved, kept, takenOut, sortVisit, notes:saved ? notesFor('work', [saved.id]) : []};
+  const sortVisit = photo => dropPhotos.has(photo.id) ? ''
+    : isVisit(chosen) ? chosen : isVisit(saved?.session) ? saved.session : isVisit(photo.session) ? photo.session : '';
+  return {saved, kept, takenOut, sortVisit, extra:droppedToSort(artDraft.photos.map(photo => photo.id)), notes:saved ? notesFor('work', [saved.id]) : []};
 }
 function askDeleteArt(scroll = true) {
-  const {saved, kept, takenOut, sortVisit, notes: written} = artDeletePlan();
+  const {saved, kept, takenOut, sortVisit, extra, notes: written} = artDeletePlan();
   if (!saved) return;
   const back = takenOut.filter(sortVisit).length, canSort = kept.filter(sortVisit).length;
+  const binned = takenOut.length - back + extra.length;
   byId('art-delete-question').textContent = `Delete “${saved.title || 'Untitled'}”?`
     + (written.length ? ` Its ${count(written.length,'note')} will be deleted too.` : '')
-    + (back ? ` The ${back === 1 ? 'photo' : `${back} photos`} you took out ${back === 1 ? 'goes' : 'go'} back to Photos to sort.` : '');
+    + (back ? ` The ${back === 1 ? 'photo' : `${back} photos`} you took out ${back === 1 ? 'goes' : 'go'} back to Photos to sort.` : '')
+    + (binned ? ` The ${binned === 1 ? 'photo' : `${binned} photos`} you chose to delete ${binned === 1 ? 'goes' : 'go'} too.` : '');
   byId('art-delete-choices').innerHTML = [
     canSort ? `<button type="button" data-art-delete="sort">Delete, ${count(canSort,'photo')} back to sort</button>` : '',
     `<button type="button" data-art-delete="all">${kept.length ? `Delete with its ${count(kept.length,'photo')}` : 'Delete artwork'}</button>`,
@@ -4772,12 +4784,12 @@ byId('art-delete-choices').onclick = event => {
   else deleteArtwork(choice === 'sort');
 };
 function deleteArtwork(keepPhotos) {
-  const {saved, kept, takenOut, sortVisit, notes: goneNotes} = artDeletePlan();
+  const {saved, kept, takenOut, sortVisit, extra, notes: goneNotes} = artDeletePlan();
   if (!saved) return;
   const batch = id();
   const returned = [...takenOut, ...(keepPhotos ? kept : [])].filter(sortVisit)
     .map(photo => ({...photo,work:'',cover:false,session:sortVisit(photo),batch}));
-  const gone = [...kept, ...takenOut].filter(photo => !returned.some(entry => entry.id === photo.id));
+  const gone = [...kept, ...takenOut].filter(photo => !returned.some(entry => entry.id === photo.id)).concat(extra);
   write(artForm,byId('art-error'),async () => {
     await commit(['works','photos','notes','noteImages'],tx => {
       tx.objectStore('works').delete(saved.id);
@@ -6423,6 +6435,11 @@ for (const name of ['camera-files','import-files']) byId(name).onchange = event 
 byId('photos').onclick = event => {
   const button = event.target.closest('button');
   if (!button || reading || writing) return;
+  if (button.dataset.takeOut !== undefined) {
+    if (photoMenu.hidden || photoMenu.dataset.index !== button.dataset.takeOut) openPhotoMenu(button);
+    else closePhotoMenu(true);
+    return;
+  }
   const {preview, kind, cover, remove, edit} = button.dataset;
   const index = Number(preview ?? kind ?? cover ?? remove ?? edit);
   const photo = artDraft.photos[index];
@@ -6443,17 +6460,87 @@ byId('photos').onclick = event => {
   if (kind !== undefined) {
     // A cover you chose stays; until then the cover is the first photo that is not a label.
     photo.kind = photo.kind === 'label' ? 'art' : 'label';
-  } else {
-    artDraft.photos.splice(index,1);
-    if (photos.get(photo.id)?.blob !== photo.blob) releasePhoto(photo.blob);
-  }
+  } else if (remove !== undefined) takeOut(index, true);
+  else return;
   renderPhotos();
   updatePlace();
   if (kind !== undefined) readLabels();
 };
+function takeOut(index, remove) {
+  const photo = artDraft.photos[index];
+  if (!photo) return;
+  artDraft.photos.splice(index,1);
+  if (photos.get(photo.id)?.blob !== photo.blob) releasePhoto(photo.blob);
+  if (remove && photos.has(photo.id)) dropPhotos.add(photo.id);
+  else dropPhotos.delete(photo.id);
+}
+// Photos to sort added in this form and then deleted; never another artwork's photos.
+const droppedToSort = keep => [...dropPhotos].filter(key => !keep.includes(key))
+  .map(key => photos.get(key)).filter(photo => photo && !photo.work);
+// The take-out menu under a photo of an artwork in a visit: Back to Photos to sort, or Delete photo.
+const photoMenu = byId('photo-menu');
+function openPhotoMenu(button) {
+  closePhotoMenu();
+  photoMenu.dataset.index = button.dataset.takeOut;
+  photoMenu.hidden = false;
+  button.setAttribute('aria-expanded', 'true');
+  placePhotoMenu();
+  photoMenu.querySelector('[role=menuitem]').focus({preventScroll:true});
+}
+const photoMenuButton = () => byId('photos').querySelector(`[data-take-out="${CSS.escape(photoMenu.dataset.index || '')}"]`);
+// Below the button, or above it near the bottom of the screen; kept inside the screen. Scrolling the
+// form moves it along with its button, and closes it once the button is out of sight.
+function placePhotoMenu() {
+  const button = photoMenuButton();
+  const spot = button?.getBoundingClientRect(), frame = artDialog.getBoundingClientRect();
+  if (!spot || spot.bottom < frame.top || spot.top > frame.bottom) {
+    closePhotoMenu();
+    return;
+  }
+  const size = photoMenu.getBoundingClientRect();
+  const below = spot.bottom + 4 + size.height <= innerHeight - 8;
+  photoMenu.style.top = `${below ? spot.bottom + 4 : Math.max(8, spot.top - 4 - size.height)}px`;
+  photoMenu.style.left = `${Math.min(Math.max(8, spot.right - size.width), innerWidth - size.width - 8)}px`;
+}
+function closePhotoMenu(refocus = false) {
+  if (photoMenu.hidden) return false;
+  photoMenu.hidden = true;
+  const button = photoMenuButton();
+  button?.setAttribute('aria-expanded', 'false');
+  if (refocus) button?.focus();
+  return true;
+}
+photoMenu.onclick = event => {
+  const choice = event.target.closest('[data-out]')?.dataset.out;
+  if (!choice || reading || writing) return;
+  const index = Number(photoMenu.dataset.index);
+  closePhotoMenu();
+  takeOut(index, choice === 'delete');
+  renderPhotos();
+  updatePlace();
+};
+photoMenu.addEventListener('keydown', event => {
+  const items = [...photoMenu.querySelectorAll('[role=menuitem]')], at = items.indexOf(document.activeElement);
+  const step = {ArrowDown:1, ArrowUp:-1}[event.key];
+  if (step) items[(at + step + items.length) % items.length].focus();
+  else if (event.key === 'Tab') closePhotoMenu();
+  else return;
+  event.preventDefault();
+});
+// Escape or a tap elsewhere closes the menu; Escape leaves the form open.
+artDialog.addEventListener('cancel', event => {
+  if (closePhotoMenu(true)) event.preventDefault();
+});
+artDialog.addEventListener('pointerdown', event => {
+  if (!event.target.closest('#photo-menu,[data-take-out]')) closePhotoMenu();
+});
+artDialog.addEventListener('scroll', () => {if (!photoMenu.hidden) placePhotoMenu();}, true);
+addEventListener('resize', () => {if (!photoMenu.hidden) placePhotoMenu();});
+artDialog.addEventListener('close', () => closePhotoMenu());
 byId('draft-pool-photos').onclick = event => {
   const photo = photos.get(event.target.closest('[data-add]')?.dataset.add);
   if (!photo || reading || writing) return;
+  dropPhotos.delete(photo.id);
   artDraft.photos.push({...photo,kind:photo.kind || 'art'});
   renderPhotos();
   updatePlace();
